@@ -1,0 +1,3 @@
+# Steam Currency Converter 1.0.0
+On supported Steam store pages the plugin reads price text, currency metadata and language. Display preferences, onboarding state and a reference-rate cache are saved in Steam Store local storage. This storage can be shared between accounts in the same profile. Reset settings clears these items. Cached rates older than 72 hours are ignored.
+The backend requests https://open.er-api.com/v6/latest/USD and, when necessary, https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json . Providers see network metadata such as IP address. The requests include no cart contents, account identifiers or individual price data. Flags are embedded. Clicking the attribution opens the provider site.
