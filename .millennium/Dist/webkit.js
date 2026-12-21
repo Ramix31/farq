@@ -493,13 +493,14 @@ async function compare(){
  box.textContent='';
  const head=item('span',regionName(cc)+': '+other.final_formatted+(other.discount_percent?' (-'+other.discount_percent+'%)':''),box);head.className='scc-r-price';
  if(b===null){item('span',' · '+tx('سعر الصرف غير متوفر','Missing rate'),box);return}
- if(other.currency!==target)item('span',' ≈ '+money(b,target),box);
+ const alsoIn=(p,list)=>[...new Set(list)].filter(c=>c&&c!==p.currency&&fx.rates[c]).map(c=>money(p.final/100*fx.rates[c]/fx.rates[p.currency],c)).join(' / ');
+ const top=alsoIn(other,[own&&own.currency,target]);if(top)item('span',' ≈ '+top,box);
  const a=own&&conv(own);
  if(a){
   const d=(b-a)/a*100;
   const t=Math.abs(d)<5?tx('نفس السعر تقريبًا','About the same'):d<0?tx('أرخص','Cheaper')+' '+Math.round(-d)+'%':tx('أغلى','More expensive')+' '+Math.round(d)+'%';
   const tag=item('span',t,box);tag.className='scc-r-tag '+(Math.abs(d)<5?'same':d<0?'low':'high');
-  item('div',tx('سعرك','Your price')+': '+own.final_formatted+(own.currency!==target?' ≈ '+money(a,target):''),box).className='scc-r-own';
+  const bottom=alsoIn(own,[other.currency,target]);item('div',tx('سعرك','Your price')+': '+own.final_formatted+(bottom?' ≈ '+bottom:''),box).className='scc-r-own';
  }
  item('div',tx('السعر الرسمي من ستيم لهذه المنطقة، والتحويل تقريبي','Official Steam price for this region. Conversion is an estimate.'),box).className='scc-r-note';
 }
