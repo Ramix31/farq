@@ -22,10 +22,15 @@
 
 Buying on a Steam region that uses a different currency? Then every price is a mental calculation. This [Millennium](https://steambrew.app/) plugin does the maths for you, directly inside the Steam client, without screenshots, OCR or a separate app.
 
-```
-800₴   -30%   560₴   46.35 SR
-               ^ original    ^ converted
-```
+![Converted prices on the Steam Store specials page](docs/store.png)
+
+## Screenshots
+
+| Converted prices | Settings panel |
+|---|---|
+| ![Store](docs/store.png) | ![Settings](docs/settings.png) |
+
+<sub>Ukrainian store prices converted to Saudi Riyal (SAR).</sub>
 
 ## Features
 
@@ -76,6 +81,8 @@ The plugin only reads price text on supported store pages. It sends no account d
 ## بالعربي
 
 **Steam Currency Converter** إضافة لـ Millennium تعرض سعر كل لعبة في متجر ستيم بعملتك، جنب السعر الأصلي مباشرة.
+
+![الأسعار المحوّلة في متجر ستيم](docs/store.png)
 
 ### المميزات
 - دعم 47 عملة، كل العملات اللي يبيع فيها ستيم.
