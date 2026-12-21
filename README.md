@@ -68,9 +68,6 @@ You can also make the badge next to every price show the compare-region price in
 ### Make it yours
 Pick the color, font size, placement and rounding of converted prices. Hide them with one click, or reset everything.
 
-### Matches your theme
-Using a Millennium theme? The comparison box, price badges and settings panel pick up its colors automatically (tested with SpaceTheme). Prefer your own badge color? Set **Look** to **Manual** under Appearance.
-
 ### Reliable rates
 Daily reference rates from ExchangeRate-API, with a backup provider. If both are unreachable, the last valid rates are kept for up to 72 hours with a clear warning.
 
@@ -149,7 +146,6 @@ The plugin is free and always will be. If it saved you some maths (or some money
 - تشتغل في صفحات الألعاب والعربة وقائمة الأمنيات والبحث والتخفيضات.
 - تقدر تغير لون السعر وحجمه ومكانه وطريقة التقريب.
 - الواجهة بالعربي والإنجليزي.
-- ألوانها تتغير تلقائيا حسب ثيم Millennium المركب.
 - ما تحوّل الأسعار المشطوبة.
 - ما تشتغل في صفحات الدخول والحساب والدفع، وما تغير السعر اللي تدفعه.
 
