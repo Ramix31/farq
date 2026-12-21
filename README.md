@@ -9,6 +9,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Millennium](https://img.shields.io/badge/Millennium-plugin-1b2838)
 ![Currencies](https://img.shields.io/badge/currencies-47-66c0f4)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/rahk_04)
 
 [English](#english) | [العربية](#arabic)
 
@@ -102,6 +103,18 @@ The plugin only reads price text on supported store pages. It sends no account d
 6. افتح المتجر واختر عملتك واضغط **حفظ وبدء التحويل**.
 
 الأسعار المحوّلة تقديرية، وMillennium أداة غير رسمية من Valve فاستخدامه على مسؤوليتك.
+
+</div>
+
+## Support
+
+The plugin is free and always will be. If it saved you some maths (or some money), you can buy me a coffee:
+
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/rahk_04)
+
+<div dir="rtl">
+
+إذا استفدت من الإضافة، تقدر تدعمني من <a href="https://ko-fi.com/rahk_04">Ko-fi</a>.
 
 </div>
 
