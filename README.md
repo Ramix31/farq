@@ -1,17 +1,28 @@
 <div align="center">
 
-# Steam Currency Converter
+<img src="https://capsule-render.vercel.app/api?type=rect&color=0:1b2838,100:66c0f4&height=6&section=header" width="100%" alt="">
+
+# 💱 Steam Currency Converter
 
 **See every Steam Store price in your own currency, right next to the original.**
 
-[![Release](https://img.shields.io/github/v/release/Ramix31/steam-currency-converter?label=release)](https://github.com/Ramix31/steam-currency-converter/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Ramix31/steam-currency-converter/total)](https://github.com/Ramix31/steam-currency-converter/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-![Millennium](https://img.shields.io/badge/Millennium-plugin-1b2838)
-![Currencies](https://img.shields.io/badge/currencies-47-66c0f4)
-[![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/rahk_04)
+<a href="https://github.com/Ramix31/steam-currency-converter/stargazers"><img src="https://img.shields.io/github/stars/Ramix31/steam-currency-converter?style=for-the-badge&colorA=171a21&color=66c0f4&logo=github&logoColor=c7d5e0" alt="Stars"></a>
+<a href="https://github.com/Ramix31/steam-currency-converter/releases/latest"><img src="https://img.shields.io/github/v/release/Ramix31/steam-currency-converter?style=for-the-badge&colorA=171a21&color=a4d007&label=release" alt="Release"></a>
+<a href="https://github.com/Ramix31/steam-currency-converter/releases"><img src="https://img.shields.io/github/downloads/Ramix31/steam-currency-converter/total?style=for-the-badge&colorA=171a21&color=4c6b22" alt="Downloads"></a>
+<img src="https://img.shields.io/badge/platform-Steam%20%7C%20Windows-1b2838?style=for-the-badge&colorA=171a21&logo=steam&logoColor=c7d5e0" alt="Platform: Steam | Windows">
+<img src="https://img.shields.io/badge/currencies-47-66c0f4?style=for-the-badge&colorA=171a21" alt="47 currencies">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-c7d5e0?style=for-the-badge&colorA=171a21" alt="MIT license"></a>
 
-[English](#english) | [العربية](#arabic)
+<br><br>
+
+<a href="https://github.com/Ramix31/steam-currency-converter/releases/latest"><img src="https://img.shields.io/badge/download-latest%20release-a4d007?style=for-the-badge&colorA=4c6b22&logo=github&logoColor=white" height="40" alt="Download latest release"></a>
+<a href="https://ko-fi.com/rahk_04"><img src="https://img.shields.io/badge/support-Ko--fi-FF5E5B?style=for-the-badge&colorA=171a21&logo=ko-fi&logoColor=white" height="40" alt="Support on Ko-fi"></a>
+
+<br><br>
+
+<img src="https://socialify.git.ci/Ramix31/steam-currency-converter/image?description=1&font=Inter&name=1&owner=1&pattern=Circuit%20Board&theme=Dark" width="640" alt="Steam Currency Converter">
+
+[English](#english) · [العربية](#arabic)
 
 </div>
 
@@ -19,34 +30,41 @@
 
 <a id="english"></a>
 
-## Why
+## ✨ Features
 
-Buying on a Steam region that uses a different currency? Then every price is a mental calculation. This [Millennium](https://steambrew.app/) plugin does the maths for you, directly inside the Steam client, without screenshots, OCR or a separate app.
+### Every price, in your currency
+Store pages, cart and total, wishlist, search and sales: each price gets a small badge with the converted amount. Struck-through prices are skipped, so you only see what you would actually pay.
 
 ![Converted prices on the Steam Store specials page](docs/store.png)
 
-## Screenshots
+### Set it up in seconds
+On your first store visit a panel asks which currency you want. The store currency is detected automatically. For an ambiguous symbol like `$` or `¥`, the plugin asks instead of guessing. Search works by country, currency name or code, in four languages.
 
-| Converted prices | Settings panel |
-|---|---|
-| ![Store](docs/store.png) | ![Settings](docs/settings.png) |
+![The settings panel](docs/settings.png)
 
-<sub>Ukrainian store prices converted to Saudi Riyal (SAR).</sub>
+### Make it yours
+Pick the color, font size, placement and rounding of converted prices. Hide them with one click, or reset everything.
 
-## Features
+### Reliable rates
+Daily reference rates from ExchangeRate-API, with a backup provider. If both are unreachable, the last valid rates are kept for up to 72 hours with a clear warning.
 
-| | |
-|---|---|
-| 💱 **47 currencies** | Every currency Steam sells in, from USD and EUR to UAH, SAR, TRY and ARS |
-| 🔍 **Auto-detect** | Reads the store currency from the page; asks you only when a symbol like `$` or `¥` is ambiguous |
-| 🛒 **Everywhere you shop** | Store pages, cart and total, wishlist, search, sales, bundles and DLC |
-| 🎨 **Your style** | Pick the color, size, placement and rounding of converted prices |
-| 🌍 **4 languages** | English, Arabic, Spanish and Simplified Chinese, with search by country or currency name |
-| 🚫 **Skips struck-through prices** | Only the price you actually pay gets converted |
-| 🔁 **Backup rate source** | Falls back to a second provider and keeps the last valid rates for up to 72 hours |
-| 🔒 **Stays out of payments** | Never runs on login, account or checkout pages and never changes what Steam charges |
+### Safe by design
+The plugin never runs on login, account or checkout pages and never changes what Steam charges. It sends no account data, cart contents or prices anywhere.
 
-## Install
+### What works where
+
+| Page | Converted | Currency auto-detected |
+|---|:-:|:-:|
+| Game, DLC and bundle pages | ✅ | ✅ |
+| Cart and cart total | ✅ | ✅ |
+| Wishlist | ✅ | ✅ |
+| Search, sales and categories | ✅ | ✅ |
+| Struck-through original prices | ❌ on purpose | - |
+| Login, account and checkout | ❌ on purpose | - |
+
+<sub>An ambiguous symbol such as `$` or `¥` needs a one-time manual pick.</sub>
+
+## 📥 Install
 
 1. Install [Millennium](https://steambrew.app/).
 2. Close Steam completely (right-click the tray icon, then **Exit**).
@@ -57,17 +75,25 @@ Buying on a Steam region that uses a different currency? Then every price is a m
 
 To change settings later, click the currency button at the bottom right of the Store.
 
-## Troubleshooting
+## 🛠️ Reporting a problem
 
 - **Nothing shows up:** check the folder layout from step 4 and that the plugin is enabled, then fully restart Steam.
 - **A `?` badge:** the store symbol is ambiguous. Open the panel and choose the store currency.
 - **A warning badge:** rates could not be refreshed. Check your connection and press **Retry**.
 
-## Privacy
+Still stuck? [Open an issue](https://github.com/Ramix31/steam-currency-converter/issues/new) with the page link, your store currency, your display currency and a screenshot.
 
-The plugin only reads price text on supported store pages. It sends no account data, cart contents or prices anywhere. The only network requests are for daily reference rates from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Full details are in [PRIVACY.md](PRIVACY.md).
+## 🔒 Privacy
 
-## Disclaimer
+The only network requests are for daily reference rates from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Full details are in [PRIVACY.md](PRIVACY.md).
+
+## ☕ Support
+
+The plugin is free and always will be. If it saved you some maths (or some money), you can buy me a coffee:
+
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/rahk_04)
+
+## ⚠️ Disclaimer
 
 - Converted prices are estimates based on daily reference rates. Your bank's rate and fees may differ.
 - Millennium is an unofficial Steam client modification and is not affiliated with Valve. Use it at your own risk.
@@ -78,7 +104,7 @@ The plugin only reads price text on supported store pages. It sends no account d
 
 <div dir="rtl">
 
-## بالعربي
+## 🇸🇦 بالعربي
 
 **Steam Currency Converter** إضافة لـ Millennium تعرض سعر كل لعبة في متجر ستيم بعملتك، جنب السعر الأصلي مباشرة.
 
@@ -101,22 +127,18 @@ The plugin only reads price text on supported store pages. It sends no account d
 5. شغّل ستيم وفعّل الإضافة من إعدادات Millennium.
 6. افتح المتجر واختر عملتك واضغط **حفظ وبدء التحويل**.
 
+إذا استفدت من الإضافة، تقدر تدعمني من <a href="https://ko-fi.com/rahk_04">Ko-fi</a>.
+
 الأسعار المحوّلة تقديرية، وMillennium أداة غير رسمية من Valve فاستخدامه على مسؤوليتك.
 
 </div>
 
-## Support
+---
 
-The plugin is free and always will be. If it saved you some maths (or some money), you can buy me a coffee:
+<div align="center">
 
-[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/rahk_04)
+[MIT](LICENSE) · Flags adapted from flag-icons by Lipis, see [FLAGS-LICENSE.txt](FLAGS-LICENSE.txt)
 
-<div dir="rtl">
-
-إذا استفدت من الإضافة، تقدر تدعمني من <a href="https://ko-fi.com/rahk_04">Ko-fi</a>.
+<img src="https://capsule-render.vercel.app/api?type=rect&color=0:66c0f4,100:1b2838&height=6&section=footer" width="100%" alt="">
 
 </div>
-
-## License
-
-[MIT](LICENSE). Flags adapted from flag-icons by Lipis, see [FLAGS-LICENSE.txt](FLAGS-LICENSE.txt).
