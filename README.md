@@ -71,7 +71,6 @@ The plugin only reads price text on supported store pages. It sends no account d
 
 - Converted prices are estimates based on daily reference rates. Your bank's rate and fees may differ.
 - Millennium is an unofficial Steam client modification and is not affiliated with Valve. Use it at your own risk.
-- This plugin was written with AI assistance (Claude).
 
 ---
 
