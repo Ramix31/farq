@@ -38,7 +38,7 @@ Store pages, cart and total, wishlist, search and sales: each price gets a small
 ![Converted prices on the Steam Store specials page](docs/store.png)
 
 ### Set it up in seconds
-On your first store visit a panel asks which currency you want. The store currency is detected automatically. For an ambiguous symbol like `$` or `¥`, the plugin asks instead of guessing. Search works by country, currency name or code, in four languages.
+On your first store visit a panel asks which currency you want. The store currency is detected automatically. For an ambiguous symbol like `$` or `¥`, the plugin asks instead of guessing. Search works by country, currency name or code.
 
 ![The settings panel](docs/settings.png)
 
@@ -47,7 +47,11 @@ Is a game cheaper in another Steam region? On every game page a box shows the of
 
 ![Region comparison on a game page](docs/compare.png)
 
+Both prices are shown in both currencies, so you can compare at a glance.
+
 You can also make the badge next to every price show the compare-region price instead of the converted price, on game pages, editions, DLC rows, search and sales:
+
+![Region price on every edition](docs/compare-badges.png)
 
 ![Region prices in search results](docs/compare-search.png)
 
@@ -102,7 +106,7 @@ Still stuck? [Open an issue](https://github.com/Ramix31/steam-currency-converter
 
 ## 🔒 Privacy
 
-The only network requests are for daily reference rates from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Full details are in [PRIVACY.md](PRIVACY.md).
+Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Region comparison asks Steam's own store API for prices, without cookies. No account data or cart contents are sent. Full details are in [PRIVACY.md](PRIVACY.md).
 
 ## ☕ Support
 
@@ -133,9 +137,22 @@ The plugin is free and always will be. If it saved you some maths (or some money
 - تتعرف على عملة المتجر تلقائيا.
 - تشتغل في صفحات الألعاب والعربة وقائمة الأمنيات والبحث والتخفيضات.
 - تقدر تغير لون السعر وحجمه ومكانه وطريقة التقريب.
-- الواجهة بالعربي والإنجليزي والإسباني والصيني.
+- الواجهة بالعربي والإنجليزي.
 - ما تحوّل الأسعار المشطوبة.
 - ما تشتغل في صفحات الدخول والحساب والدفع، وما تغير السعر اللي تدفعه.
+
+### مقارنة السعر مع منطقة ثانية
+في صفحة أي لعبة يطلع مربع فيه سعرها الرسمي في المنطقة اللي تختارها، وسعرك، والسعرين بالعملتين، ومعه أرخص أو أغلى بكم بالمية.
+
+وتقدر تخلي الرقم اللي جنب كل سعر هو سعر المنطقة الثانية، حتى في صفحة البحث والتخفيضات.
+
+![سعر المنطقة جنب كل لعبة](docs/compare-search.png)
+
+من الإعدادات تختار المنطقة ووش يطلع جنب السعر:
+
+![نافذة الإعدادات](docs/settings.png)
+
+المقارنة للمعلومة بس، وتغيير منطقة حسابك عشان الأسعار مخالف لشروط ستيم.
 
 ### طريقة التركيب
 1. ثبّت [Millennium](https://steambrew.app/).
