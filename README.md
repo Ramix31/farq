@@ -10,7 +10,7 @@
 <a href="https://github.com/Ramix31/steam-currency-converter/releases/latest"><img src="https://img.shields.io/github/v/release/Ramix31/steam-currency-converter?style=for-the-badge&colorA=171a21&color=a4d007&label=release" alt="Release"></a>
 <a href="https://github.com/Ramix31/steam-currency-converter/releases"><img src="https://img.shields.io/github/downloads/Ramix31/steam-currency-converter/total?style=for-the-badge&colorA=171a21&color=4c6b22" alt="Downloads"></a>
 <img src="https://img.shields.io/badge/platform-Steam%20%7C%20Windows-1b2838?style=for-the-badge&colorA=171a21&logo=steam&logoColor=c7d5e0" alt="Platform: Steam | Windows">
-<img src="https://img.shields.io/badge/currencies-47-66c0f4?style=for-the-badge&colorA=171a21" alt="47 currencies">
+<img src="https://img.shields.io/badge/currencies-46-66c0f4?style=for-the-badge&colorA=171a21" alt="46 currencies">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-c7d5e0?style=for-the-badge&colorA=171a21" alt="MIT license"></a>
 
 <br><br>
@@ -42,6 +42,17 @@ On your first store visit a panel asks which currency you want. The store curren
 
 ![The settings panel](docs/settings.png)
 
+### Compare with another region
+Is a game cheaper in another Steam region? On every game page a box shows the official Steam price of the same game in the region you pick (Ukraine by default, 39 regions available), converted to your currency and labelled cheaper, about the same or more expensive.
+
+![Region comparison on a game page](docs/compare.png)
+
+You can also make the badge next to every price show the compare-region price instead of the converted price, on game pages, editions, DLC rows, search and sales:
+
+![Region prices in search results](docs/compare-search.png)
+
+<sub>Comparison is for information only. Buying from another region needs an account and payment method from that region; changing your account region to get lower prices breaks Steam's rules.</sub>
+
 ### Make it yours
 Pick the color, font size, placement and rounding of converted prices. Hide them with one click, or reset everything.
 
@@ -61,6 +72,12 @@ The plugin never runs on login, account or checkout pages and never changes what
 | Search, sales and categories | ✅ | ✅ |
 | Struck-through original prices | ❌ on purpose | - |
 | Login, account and checkout | ❌ on purpose | - |
+
+| Page | Region comparison |
+|---|:-:|
+| Game pages (box and every edition) | ✅ |
+| Search, sales and game lists | ✅ (badge mode) |
+| Cart | ❌ converted price only |
 
 <sub>An ambiguous symbol such as `$` or `¥` needs a one-time manual pick.</sub>
 
@@ -93,12 +110,6 @@ The plugin is free and always will be. If it saved you some maths (or some money
 
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/rahk_04)
 
-## 🧪 Beta: Compare with region
-
-A test build adds a box on game pages showing the official Steam price of the same game in another region (Ukraine by default), converted to your currency, with cheaper, about the same or more expensive.
-
-It is a separate pre-release so 1.0.0 stays stable. [Try the 1.1.0 beta](https://github.com/Ramix31/steam-currency-converter/releases/tag/v1.1.0-beta) and tell us in [Issues](https://github.com/Ramix31/steam-currency-converter/issues) whether it should stay.
-
 ## ⚠️ Disclaimer
 
 - Converted prices are estimates based on daily reference rates. Your bank's rate and fees may differ.
@@ -117,7 +128,8 @@ It is a separate pre-release so 1.0.0 stays stable. [Try the 1.1.0 beta](https:/
 ![الأسعار المحوّلة في متجر ستيم](docs/store.png)
 
 ### المميزات
-- دعم 47 عملة، كل العملات اللي يبيع فيها ستيم.
+- دعم 46 عملة.
+- مقارنة سعر اللعبة بسعرها الرسمي في منطقة ثانية، مثل أوكرانيا أو تركيا.
 - تتعرف على عملة المتجر تلقائيا.
 - تشتغل في صفحات الألعاب والعربة وقائمة الأمنيات والبحث والتخفيضات.
 - تقدر تغير لون السعر وحجمه ومكانه وطريقة التقريب.

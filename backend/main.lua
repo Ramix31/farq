@@ -19,7 +19,7 @@ local function fetch(backup,now)
  end
  assert(stamp and stamp<=now+3600 and stamp>now-259200)
  local rates,count={},0
- for code in string.gmatch("USD GBP EUR CHF RUB PLN BRL JPY NOK IDR MYR PHP SGD THB VND KRW TRY UAH MXN CAD AUD NZD CNY INR CLP PEN COP ZAR HKD TWD SAR AED SEK ARS ILS BYN KZT KWD QAR CRC UYU BGN HRK CZK DKK HUF RON","%u%u%u") do
+ for code in string.gmatch("USD GBP EUR CHF RUB PLN BRL JPY NOK IDR MYR PHP SGD THB VND KRW TRY UAH MXN CAD AUD NZD CNY INR CLP PEN COP ZAR HKD TWD SAR AED SEK ARS BYN KZT KWD QAR CRC UYU BGN HRK CZK DKK HUF RON","%u%u%u") do
   local value=tonumber(backup and x.usd[code:lower()] or (not backup and x.rates[code] or nil))
   if value and value>0 and value<1e9 then rates[code]=value;count=count+1 end
  end
@@ -31,7 +31,7 @@ function GetRates()
  if cached and now<expiry then return cached end
  if now<retry then return "{}" end
  local ok,result,n=pcall(fetch,false,now)
- if not ok or n<47 then
+ if not ok or n<46 then
   local alt,other,k=pcall(fetch,true,now)
   if alt and (not ok or k>n) then ok,result=true,other end
  end
