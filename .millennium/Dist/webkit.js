@@ -306,7 +306,7 @@ function inspect(e){
    return;
  }
  const amount=same?value.n:value.n*fx.rates[target]/fx.rates[value.code];
- const rb=regionBadge(e,amount);
+ const rb=regionBadge(e,value);
  if(same&&!rb){if(marked.delete(e))e.removeAttribute(attr);return}
  const label=rb||'≈ '+amount.toFixed(decimals.value==='auto'?digits(target):Number(decimals.value))+' '+target;
  if(e.getAttribute(attr)!==label)e.setAttribute(attr,label);
@@ -432,17 +432,18 @@ function regionId(e){
  const app=e.closest('[data-ds-appid]')?.getAttribute('data-ds-appid');
  return /^\d+$/.test(app||'')?'a'+app:'';
 }
-function regionBadge(e,amount){
+function regionBadge(e,value){
  const cc=region.value;
  if(badgeMode.value!=='region'||cc==='off'||cc===ownCountry())return '';
  const id=regionId(e);if(!id)return '';
  const k=cc+'|'+id,r=regional.get(k);
  if(r===undefined||r&&r.retry){if(!r||Date.now()>r.retry){regionQueue.add(k);clearTimeout(regionTimer);regionTimer=setTimeout(regionFetch,300)}return ''}
  if(r===null)return cc.toUpperCase()+': '+tx('غير متوفرة','not sold');
- const b=fx.rates[r.currency]?r.final/100*fx.rates[target]/fx.rates[r.currency]:null;
+ const c=value.code;
+ const b=fx.rates[r.currency]&&fx.rates[c]?r.final/100*fx.rates[c]/fx.rates[r.currency]:null;
  if(b===null)return '';
- const d=amount>0?(b-amount)/amount*100:0;
- return cc.toUpperCase()+' ≈ '+money(b,target)+(Math.abs(d)<5?' · =':' · '+(d<0?'-':'+')+Math.round(Math.abs(d))+'%');
+ const d=value.n>0?(b-value.n)/value.n*100:0;
+ return cc.toUpperCase()+' ≈ '+money(b,c)+(Math.abs(d)<5?' · =':' · '+(d<0?'-':'+')+Math.round(Math.abs(d))+'%');
 }
 async function regionFetch(){
  const keys=[...regionQueue];regionQueue.clear();
