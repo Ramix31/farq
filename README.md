@@ -93,6 +93,12 @@ The plugin is free and always will be. If it saved you some maths (or some money
 
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/rahk_04)
 
+## 🧪 Beta: Compare with region
+
+A test build adds a box on game pages showing the official Steam price of the same game in another region (Ukraine by default), converted to your currency, with cheaper, about the same or more expensive.
+
+It is a separate pre-release so 1.0.0 stays stable. [Try the 1.1.0 beta](https://github.com/Ramix31/steam-currency-converter/releases/tag/v1.1.0-beta) and tell us in [Issues](https://github.com/Ramix31/steam-currency-converter/issues) whether it should stay.
+
 ## ⚠️ Disclaimer
 
 - Converted prices are estimates based on daily reference rates. Your bank's rate and fees may differ.
