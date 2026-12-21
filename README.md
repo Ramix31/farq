@@ -37,6 +37,8 @@ Store pages, cart and total, wishlist, search and sales: each price gets a small
 
 ![Converted prices on the Steam Store specials page](docs/store.png)
 
+<sub>Ukrainian store prices converted to US dollars.</sub>
+
 ### Set it up in seconds
 On your first store visit a panel asks which currency you want. The store currency is detected automatically. For an ambiguous symbol like `$` or `¥`, the plugin asks instead of guessing. Search works by country, currency name or code.
 
@@ -47,13 +49,19 @@ Is a game cheaper in another Steam region? On every game page a box shows the of
 
 ![Region comparison on a game page](docs/compare.png)
 
+<sub>US store compared with Ukraine: dollars and hryvnias.</sub>
+
 Both prices are shown in both currencies, so you can compare at a glance.
 
 You can also make the badge next to every price show the compare-region price instead of the converted price, on game pages, editions, DLC rows, search and sales:
 
 ![Region price on every edition](docs/compare-badges.png)
 
+<sub>US store compared with China: dollars and yuan.</sub>
+
 ![Region prices in search results](docs/compare-search.png)
+
+<sub>US store compared with Japan.</sub>
 
 <sub>Comparison is for information only. Buying from another region needs an account and payment method from that region; changing your account region to get lower prices breaks Steam's rules.</sub>
 
