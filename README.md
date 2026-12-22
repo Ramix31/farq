@@ -50,6 +50,20 @@ Pick a primary region and add up to four more under **Extra regions**. On game p
 
 ![ELDEN RING prices in five regions compared in USD](docs/multi-region.png)
 
+### Compare your whole cart
+
+The cart page shows what the same cart would cost in each region you picked, next to your own store. If something is not sold in a region, the row says how many items are missing and the percentage only counts the rest.
+
+<img src="docs/cart.png" width="420" alt="The same cart priced in five regions">
+
+### Wishlist budget
+On your own wishlist a box adds up what the games on sale cost right now, how much you save, and the price of the whole list.
+
+### Share a comparison
+Press **Share as image** under a comparison, then **Copy image**, and paste it into any chat.
+
+<img src="docs/share.png" width="600" alt="A shareable image comparing ELDEN RING prices">
+
 ### Compare with another region
 Is a game cheaper in another Steam region? On every game page a box shows the official Steam price of the same game in the region you pick (Ukraine by default, 39 regions available), converted to your currency and labelled cheaper, about the same or more expensive.
 
@@ -81,7 +95,7 @@ Pick the color, font size, placement and rounding of converted prices. Hide them
 Daily reference rates from ExchangeRate-API, with a backup provider. If both are unreachable, the last valid rates are kept for up to 72 hours with a clear warning.
 
 ### Safe by design
-The plugin never runs on login, account or checkout pages and never changes what Steam charges. It sends no account data, cart contents or prices anywhere.
+The plugin never runs on login, account or checkout pages and never changes what Steam charges. Cart and wishlist totals are looked up on Steam itself, using only item IDs and no cookies. Nothing about your account, cart or wishlist goes to anyone else.
 
 ### What works where
 
@@ -98,24 +112,35 @@ The plugin never runs on login, account or checkout pages and never changes what
 |---|:-:|
 | Game pages (box and every edition) | ✅ |
 | Search, sales and game lists | ✅ (badge mode) |
-| Cart | ❌ converted price only |
+| Cart | ✅ (total) |
 
 <sub>An ambiguous symbol such as `$` or `¥` needs a one-time manual pick.</sub>
 
 ## 📥 Install
 
 1. Install [Millennium](https://steambrew.app/).
+2. Download **Steam-Currency-Converter-Setup-1.1.0.exe** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
+3. Open the Store, pick your display currency and press **Save and start**.
+
+The setup file is not signed with a paid certificate, so Windows may say **Windows protected your PC**. Choose **More info**, then **Run anyway**. To remove the plugin later, use Windows **Installed apps**.
+
+<details>
+<summary><b>Manual install (ZIP)</b></summary>
+
+1. Install [Millennium](https://steambrew.app/).
 2. Close Steam completely (right-click the tray icon, then **Exit**).
-3. Download **Steam-Currency-Converter-1.0.1.zip** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and extract it.
+3. Download **Steam-Currency-Converter-1.1.0.zip** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and extract it.
 4. Copy the `steam-currency-converter` folder into `Steam/millennium/plugins`, so that you get `plugins/steam-currency-converter/plugin.json`.
 5. Start Steam and enable **Steam Currency Converter** in Millennium's plugin settings.
 6. Open the Store, pick your display currency and press **Save and start**.
+
+</details>
 
 To change settings later, click the currency button at the bottom right of the Store.
 
 ## 🛠️ Reporting a problem
 
-- **Nothing shows up:** check the folder layout from step 4 and that the plugin is enabled, then fully restart Steam.
+- **Nothing shows up:** check that the plugin is enabled in Millennium (and the folder layout if you installed manually), then fully restart Steam.
 - **A `?` badge:** the store symbol is ambiguous. Open the panel and choose the store currency.
 - **A warning badge:** rates could not be refreshed. Check your connection and press **Retry**.
 
@@ -123,7 +148,7 @@ Still stuck? [Open an issue](https://github.com/Ramix31/steam-currency-converter
 
 ## 🔒 Privacy
 
-Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Currency detection and price comparison use Steam's own store API. Requests for a specific country omit cookies. If the store country is unknown, the current price request may use your Steam session. Exchange-rate providers receive no account or cart data. Update checks download a public file from GitHub and can be set to manual only. Full details are in [PRIVACY.md](PRIVACY.md).
+Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Currency detection and price comparison use Steam's own store API. Requests for a specific country omit cookies. If the store country is unknown, the current price request may use your Steam session. Cart comparison and the wishlist budget send item IDs to Steam only. Exchange-rate providers receive no account or cart data. Update checks download a public file from GitHub and can be set to manual only. Full details are in [PRIVACY.md](PRIVACY.md).
 
 ## ☕ Support
 
@@ -151,6 +176,9 @@ The plugin is free and always will be. If it saved you some maths (or some money
 ### المميزات
 - دعم 46 عملة.
 - مقارنة سعر اللعبة بسعرها الرسمي في منطقة ثانية، مثل أوكرانيا أو تركيا.
+- مقارنة إجمالي العربة كاملة بين المناطق.
+- ميزانية قائمة الأمنيات: مجموع الألعاب المخفّضة وكم توفّر.
+- مشاركة المقارنة كصورة جاهزة.
 - تتعرف على عملة المتجر تلقائيا.
 - تشتغل في صفحات الألعاب والعربة وقائمة الأمنيات والبحث والتخفيضات.
 - تقدر تغير لون السعر وحجمه ومكانه وطريقة التقريب.
@@ -174,11 +202,17 @@ The plugin is free and always will be. If it saved you some maths (or some money
 
 ### طريقة التركيب
 1. ثبّت [Millennium](https://steambrew.app/).
-2. اقفل ستيم بالكامل.
-3. حمّل الملف من [آخر إصدار](https://github.com/Ramix31/steam-currency-converter/releases/latest) وفك الضغط عنه.
-4. انقل مجلد `steam-currency-converter` إلى `Steam\millennium\plugins`.
-5. شغّل ستيم وفعّل الإضافة من إعدادات Millennium.
-6. افتح المتجر واختر عملتك واضغط **حفظ وبدء التحويل**.
+2. حمّل ملف **Setup** من [آخر إصدار](https://github.com/Ramix31/steam-currency-converter/releases/latest) وافتحه، وهو يركّب الإضافة ويفعّلها ويشغّل ستيم.
+3. افتح المتجر واختر عملتك واضغط **حفظ وبدء التحويل**.
+
+إذا طلع تحذير من ويندوز، اضغط **معلومات إضافية** ثم **تشغيل على أي حال**، لأن الملف غير موقّع بشهادة مدفوعة.
+
+**التركيب اليدوي (ZIP):**
+1. ثبّت Millennium واقفل ستيم بالكامل.
+2. حمّل ملف ZIP من [آخر إصدار](https://github.com/Ramix31/steam-currency-converter/releases/latest) وفك الضغط عنه.
+3. انقل مجلد `steam-currency-converter` إلى `Steam\millennium\plugins`.
+4. شغّل ستيم وفعّل الإضافة من إعدادات Millennium.
+5. افتح المتجر واختر عملتك واضغط **حفظ وبدء التحويل**.
 
 إذا استفدت من الإضافة، تقدر تدعمني من <a href="https://ko-fi.com/rahk_04">Ko-fi</a>.
 

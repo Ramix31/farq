@@ -5800,7 +5800,7 @@ local function authenticated(body)
  return json.decode(envelope.payload)
 end
 
-local BUILD=6
+local BUILD=7
 local files={".millennium/Dist/index.js",".millennium/Dist/webkit.js","backend/main.lua","plugin.json"}
 local root=M.steam_path().."/millennium/plugins/steam-currency-converter/"
 local fs=require("fs")
@@ -5889,5 +5889,5 @@ end
 function PollUpdates()return check(false)end
 function CheckUpdates()return check(true)end
 function InstallUpdate()return applyUpdate()end
-return {PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,on_load=function() log:info("Steam Currency Converter 1.0.1 ready");M.ready() end,
+return {PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,on_load=function() log:info("Steam Currency Converter 1.1.0 ready");M.ready() end,
 on_unload=function()end,on_frontend_loaded=function()end,GetRates=GetRates}
