@@ -256,8 +256,7 @@ async function updater(method){
  report.textContent=tx('جارٍ التنفيذ…','Working…');
  try{
   async function call(name){
-   const msg=await MILLENNIUM_BACKEND_IPC.postMessage(0,{pluginName:'steam-currency-converter',methodName:name,argumentList:[]});
-   const r=msg.returnValue;
+   const r=await MILLENNIUM_API.callable((m,args)=>Millennium.callServerMethod('steam-currency-converter',m,args),name)();
    return typeof r==='string'?JSON.parse(r.trim().startsWith('{')?r:atob(r)):r;
   }
   let value=await call(method);

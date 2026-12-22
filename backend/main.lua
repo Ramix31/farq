@@ -5885,5 +5885,8 @@ local function applyUpdate()
  return result()
 end
 
-return {PollUpdates=function()return check(false)end,CheckUpdates=function()return check(true)end,InstallUpdate=applyUpdate,on_load=function() log:info("Steam Currency Converter 1.0.0 ready");M.ready() end,
+function PollUpdates()return check(false)end
+function CheckUpdates()return check(true)end
+function InstallUpdate()return applyUpdate()end
+return {PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,on_load=function() log:info("Steam Currency Converter 1.0.0 ready");M.ready() end,
 on_unload=function()end,on_frontend_loaded=function()end,GetRates=GetRates}
