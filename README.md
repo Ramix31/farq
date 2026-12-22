@@ -114,7 +114,7 @@ Still stuck? [Open an issue](https://github.com/Ramix31/steam-currency-converter
 
 ## 🔒 Privacy
 
-Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Region comparison asks Steam's own store API for prices, without cookies. No account data or cart contents are sent. Full details are in [PRIVACY.md](PRIVACY.md).
+Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Currency detection and price comparison use Steam's own store API. Requests for a specific country omit cookies. If the store country is unknown, the current price request may use your Steam session. Exchange-rate providers receive no account or cart data. Full details are in [PRIVACY.md](PRIVACY.md).
 
 ## ☕ Support
 
