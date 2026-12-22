@@ -65,6 +65,9 @@ You can also make the badge next to every price show the compare-region price in
 
 <sub>Comparison is for information only. Buying from another region needs an account and payment method from that region; changing your account region to get lower prices breaks Steam's rules.</sub>
 
+### Updates inside Steam
+When a new version is out, a `↑` appears on the currency button. Open the panel and press **Update now** under **Updates**, then restart Steam. You can also switch to automatic updates or manual checks only. Every update is digitally signed, and the plugin refuses any file whose signature does not match.
+
 ### Make it yours
 Pick the color, font size, placement and rounding of converted prices. Hide them with one click, or reset everything.
 
@@ -114,7 +117,7 @@ Still stuck? [Open an issue](https://github.com/Ramix31/steam-currency-converter
 
 ## 🔒 Privacy
 
-Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Currency detection and price comparison use Steam's own store API. Requests for a specific country omit cookies. If the store country is unknown, the current price request may use your Steam session. Exchange-rate providers receive no account or cart data. Full details are in [PRIVACY.md](PRIVACY.md).
+Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Currency detection and price comparison use Steam's own store API. Requests for a specific country omit cookies. If the store country is unknown, the current price request may use your Steam session. Exchange-rate providers receive no account or cart data. Update checks download a public file from GitHub and can be set to manual only. Full details are in [PRIVACY.md](PRIVACY.md).
 
 ## ☕ Support
 
@@ -146,6 +149,7 @@ The plugin is free and always will be. If it saved you some maths (or some money
 - تشتغل في صفحات الألعاب والعربة وقائمة الأمنيات والبحث والتخفيضات.
 - تقدر تغير لون السعر وحجمه ومكانه وطريقة التقريب.
 - الواجهة بالعربي والإنجليزي.
+- التحديث من داخل ستيم: يطلع سهم `↑` على زر العملة، تفتحه وتضغط **تحديث الآن** وتعيد تشغيل ستيم. وتقدر تخليه تلقائي.
 - ما تحوّل الأسعار المشطوبة.
 - ما تشتغل في صفحات الدخول والحساب والدفع، وما تغير السعر اللي تدفعه.
 

@@ -207,7 +207,7 @@ const themeMode=setting('theme',tx('المظهر','Look'),{auto:tx('تلقائي
 const resetButton=item('button',tx('استعادة الإعدادات الافتراضية','Reset settings'),options);
 resetButton.type='button';resetButton.id='scc-reset';
 resetButton.onclick=()=>{
- try{for(const k of [key,'scc-prefs-v1','scc-setup-v1','scc-cache-v1'])localStorage.removeItem(k)}catch{}
+ try{for(const k of [key,'scc-prefs-v1','scc-setup-v1','scc-cache-v1','scc-update-mode'])localStorage.removeItem(k)}catch{}policy.value='notify';
  setup=true;enabled=true;source='auto';target='';from.value='auto';
  if(!to.querySelector('option[value=""]')){
   const o=new Option(tx('اختر العملة','Choose a currency'),'');o.disabled=true;to.add(o,0)
@@ -231,6 +231,58 @@ const retry=item('button',tx('إعادة المحاولة','Retry'));retry.type=
 const credit=item('a','');
 function creditFor(p){const cdn=p==='cdn';credit.textContent=cdn?'Rates by fawazahmed0/exchange-api':'Rates by ExchangeRate-API';credit.href=cdn?'https://github.com/fawazahmed0/exchange-api':'https://www.exchangerate-api.com/'}
 creditFor('');credit.target='_blank';credit.rel='noopener noreferrer';
+const updates=item('details','');
+const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.0.0 · Build 1',updates);
+const policy=item('select','',updates);
+policy.setAttribute('aria-label',tx('طريقة التحديث','Update mode'));
+for(const [v,a,b] of [['notify','تنبيه فقط','Notify only'],['auto','تثبيت تلقائي','Automatic updates'],['manual','فحص يدوي فقط','Manual only']])policy.add(new Option(tx(a,b),v));
+try{const mode=localStorage.getItem('scc-update-mode');if(['notify','auto','manual'].includes(mode))policy.value=mode}catch{}
+const report=item('p','',updates);
+const checkNow=item('button',tx('فحص التحديثات','Check for updates'),updates);
+const updateNow=item('button',tx('تحديث الآن','Update now'),updates);
+checkNow.type=updateNow.type='button';updateNow.hidden=true;
+let updateBusy=false,updateMark='';
+const messages={
+ rejected:tx('رُفض التحديث لأن التوقيع أو بيانات الملف غير صالحة.','Update blocked. Invalid signature or package.'),
+ current:tx('نسختك محدّثة','Up to date'),
+ available:tx('يتوفر تحديث','Update available'),
+ installed:tx('تم التثبيت. أعد تشغيل ستيم لتفعيل التحديث.','Installed. Restart Steam to activate.'),
+ offline:tx('تعذر الوصول إلى بيانات التحديث.','Update feed unavailable.'),
+ failed:tx('تعذر التثبيت. تحقق من صلاحيات المجلد.','Install failed. Check folder permissions.')
+};
+async function updater(method){
+ if(updateBusy)return;
+ updateBusy=checkNow.disabled=updateNow.disabled=true;
+ report.textContent=tx('جارٍ التنفيذ…','Working…');
+ try{
+  async function call(name){
+   const msg=await MILLENNIUM_BACKEND_IPC.postMessage(0,{pluginName:'steam-currency-converter',methodName:name,argumentList:[]});
+   const r=msg.returnValue;
+   return typeof r==='string'?JSON.parse(r.trim().startsWith('{')?r:atob(r)):r;
+  }
+  let value=await call(method);
+  if(value.state==='available'&&policy.value==='auto')value=await call('InstallUpdate');
+  if(!Object.hasOwn(messages,value.state))throw Error();
+  report.textContent=messages[value.state]+(value.latest>1?' · Build '+value.latest:'');
+  updateNow.hidden=!['available','failed'].includes(value.state);
+  updateMark=value.state==='installed'?' ↻':!updateNow.hidden?' ↑':'';
+  if(updateMark)updates.open=true;
+  status();
+ }catch{report.textContent=messages.offline}
+ finally{updateBusy=checkNow.disabled=updateNow.disabled=false}
+}
+policy.onchange=()=>{
+ try{localStorage.setItem('scc-update-mode',policy.value)}catch{}
+ if(policy.value!=='manual')updater('CheckUpdates');
+};
+checkNow.onclick=()=>updater('CheckUpdates');
+updateNow.onclick=e=>{if(e.isTrusted)updater('InstallUpdate')};
+function scheduledCheck(){
+ if(allowed()&&!document.hidden&&policy.value!=='manual')updater('PollUpdates');
+}
+setTimeout(scheduledCheck,3500);
+setInterval(scheduledCheck,21600000);
+
 const close=item('button',tx('إغلاق','Close'));close.type='button';
 function showPanel(on){
  if(!on&&setup&&!panel.hidden){dismissed=true;try{localStorage.setItem('scc-setup-v1','later')}catch{}}
@@ -267,7 +319,7 @@ function status(){
  suggest(needs&&enabled&&valid());
  const v=!enabled?'OFF':failed||missing||wrong?'⚠':!valid()?'…':needs?'?':'✓';
  const set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
- set(button,target+' '+v);
+ set(button,target+' '+v+updateMark);
  set(toggle,enabled?tx('إيقاف العرض','Hide conversions'):tx('تفعيل العرض','Show conversions'));
  retry.hidden=!failed;
  set(from.options[0],tx('تلقائي','Auto')+(detected?' · '+detected:''));
