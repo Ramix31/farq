@@ -44,6 +44,12 @@ On your first store visit a panel asks which currency you want. The store curren
 
 ![The settings panel](docs/settings.png)
 
+### Compare up to five regions
+
+Pick a primary region and add up to four more under **Extra regions**. On game pages, prices are sorted from lowest to highest. The **Cheapest** label includes your own store price. Flags identify each region.
+
+![ELDEN RING prices in five regions compared in USD](docs/multi-region.png)
+
 ### Compare with another region
 Is a game cheaper in another Steam region? On every game page a box shows the official Steam price of the same game in the region you pick (Ukraine by default, 39 regions available), converted to your currency and labelled cheaper, about the same or more expensive.
 
@@ -100,7 +106,7 @@ The plugin never runs on login, account or checkout pages and never changes what
 
 1. Install [Millennium](https://steambrew.app/).
 2. Close Steam completely (right-click the tray icon, then **Exit**).
-3. Download **Steam-Currency-Converter-1.0.0.zip** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and extract it.
+3. Download **Steam-Currency-Converter-1.0.1.zip** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and extract it.
 4. Copy the `steam-currency-converter` folder into `Steam/millennium/plugins`, so that you get `plugins/steam-currency-converter/plugin.json`.
 5. Start Steam and enable **Steam Currency Converter** in Millennium's plugin settings.
 6. Open the Store, pick your display currency and press **Save and start**.

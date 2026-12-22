@@ -5800,7 +5800,7 @@ local function authenticated(body)
  return json.decode(envelope.payload)
 end
 
-local BUILD=2
+local BUILD=5
 local files={".millennium/Dist/index.js",".millennium/Dist/webkit.js","backend/main.lua","plugin.json"}
 local root=M.steam_path().."/millennium/plugins/steam-currency-converter/"
 local fs=require("fs")
@@ -5829,7 +5829,7 @@ local function validate(pkg)
   assert(type(d)=="string" and #d>20 and #d<1500000 and checkSum(d)==pkg.checksums[n])
  end
  local info=json.decode(pkg.files["plugin.json"])
- assert(info.name==pkg.id and info.version=="1.0.0" and info.backendType=="lua" and info.build==pkg.build)
+ assert(info.name==pkg.id and type(info.version)=="string" and info.version:match("^%d+%.%d+%.%d+$") and info.backendType=="lua" and info.build==pkg.build)
  assert(pkg.files["backend/main.lua"]:find("local BUILD="..string.format("%.0f",pkg.build).."\n",1,true))
 end
 local function install(pkg)
@@ -5864,7 +5864,7 @@ local function check(force)
  last=os.time()
  local received=false
  local ok,pkg=pcall(function()
-  local r=http.get("https://raw.githubusercontent.com/Ramix31/steam-currency-converter/main/updates.json",{timeout=8})
+  local r=http.get("https://raw.githubusercontent.com/Ramix31/steam-currency-converter/main/updates-v2.json",{timeout=8})
   received=r.status==200 or r.status_code==200 or r.body:sub(1,1)=="{"
   assert(#r.body<2400000)
   local x=authenticated(r.body)
@@ -5888,5 +5888,5 @@ end
 function PollUpdates()return check(false)end
 function CheckUpdates()return check(true)end
 function InstallUpdate()return applyUpdate()end
-return {PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,on_load=function() log:info("Steam Currency Converter 1.0.0 ready");M.ready() end,
+return {PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,on_load=function() log:info("Steam Currency Converter 1.0.1 ready");M.ready() end,
 on_unload=function()end,on_frontend_loaded=function()end,GetRates=GetRates}
