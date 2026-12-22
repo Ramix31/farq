@@ -5800,7 +5800,7 @@ local function authenticated(body)
  return json.decode(envelope.payload)
 end
 
-local BUILD=5
+local BUILD=6
 local files={".millennium/Dist/index.js",".millennium/Dist/webkit.js","backend/main.lua","plugin.json"}
 local root=M.steam_path().."/millennium/plugins/steam-currency-converter/"
 local fs=require("fs")
@@ -5855,9 +5855,10 @@ local function install(pkg)
   error("update failed")
  end
 end
+local updateVersion
 local pending,installed,last,state=nil,nil,0,"idle"
 local function result()
- return json.encode({state=state,build=BUILD,latest=installed or (pending and pending.build) or BUILD})
+ return json.encode({state=state,updateVersion=updateVersion})
 end
 local function check(force)
  if installed or os.time()-last<(force and 30 or 21600) then return result() end
@@ -5871,9 +5872,9 @@ local function check(force)
   validate(x)
   return x
  end)
- pending=nil
+ pending=nil;updateVersion=nil
  if not ok then state=received and "rejected" or "offline"
- elseif pkg.build>BUILD then pending=pkg;state="available"
+ elseif pkg.build>BUILD then pending=pkg;updateVersion=json.decode(pkg.files["plugin.json"]).version;state="available"
  else state="current" end
  return result()
 end

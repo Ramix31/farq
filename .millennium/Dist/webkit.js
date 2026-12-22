@@ -232,7 +232,7 @@ const credit=item('a','');
 function creditFor(p){const cdn=p==='cdn';credit.textContent=cdn?'Rates by fawazahmed0/exchange-api':'Rates by ExchangeRate-API';credit.href=cdn?'https://github.com/fawazahmed0/exchange-api':'https://www.exchangerate-api.com/'}
 creditFor('');credit.target='_blank';credit.rel='noopener noreferrer';
 const updates=item('details','');
-const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.0.1 · Build 5',updates);
+const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.0.1',updates);
 const policy=item('select','',updates);
 policy.setAttribute('aria-label',tx('طريقة التحديث','Update mode'));
 for(const [v,a,b] of [['notify','تنبيه فقط','Notify only'],['auto','تثبيت تلقائي','Automatic updates'],['manual','فحص يدوي فقط','Manual only']])policy.add(new Option(tx(a,b),v));
@@ -262,7 +262,7 @@ async function updater(method){
   let value=await call(method);
   if(value.state==='available'&&policy.value==='auto')value=await call('InstallUpdate');
   if(!Object.hasOwn(messages,value.state))throw Error();
-  report.textContent=messages[value.state]+(value.latest>value.build?' · Build '+value.latest:'');
+  report.textContent=messages[value.state]+(value.updateVersion?' · '+value.updateVersion:'');
   updateNow.hidden=!['available','failed'].includes(value.state);
   updateMark=value.state==='installed'?' ↻':!updateNow.hidden?' ↑':'';
   if(updateMark)updates.open=true;
