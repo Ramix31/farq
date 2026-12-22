@@ -4,5 +4,5 @@
   "version": "1.0.0",
   "description": "Local price conversion for 46 Steam currencies, plus regional price comparison",
   "backendType": "lua",
-  "build": 1
+  "build": 2
 }

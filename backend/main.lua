@@ -5800,7 +5800,7 @@ local function authenticated(body)
  return json.decode(envelope.payload)
 end
 
-local BUILD=1
+local BUILD=2
 local files={".millennium/Dist/index.js",".millennium/Dist/webkit.js","backend/main.lua","plugin.json"}
 local root=M.steam_path().."/millennium/plugins/steam-currency-converter/"
 local fs=require("fs")
