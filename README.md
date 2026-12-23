@@ -4,7 +4,7 @@
 
 # 💱 Steam Currency Converter
 
-**See every Steam Store price in your own currency, right next to the original.**
+**See Steam prices in your currency and compare up to five regions without leaving the Store.**
 
 <a href="https://github.com/Ramix31/steam-currency-converter/stargazers"><img src="https://img.shields.io/github/stars/Ramix31/steam-currency-converter?style=for-the-badge&colorA=171a21&color=66c0f4&logo=github&logoColor=c7d5e0" alt="Stars"></a>
 <a href="https://github.com/Ramix31/steam-currency-converter/releases/latest"><img src="https://img.shields.io/github/v/release/Ramix31/steam-currency-converter?style=for-the-badge&colorA=171a21&color=a4d007&label=release" alt="Release"></a>
@@ -46,7 +46,7 @@ On your first store visit a panel asks which currency you want. The store curren
 
 ### Compare up to five regions
 
-Pick a primary region and add up to four more under **Extra regions**. On game pages, prices are sorted from lowest to highest. The **Cheapest** label includes your own store price. Flags identify each region.
+Choose from 39 regions. Pick a primary region and add up to four more under **Extra regions**. On game pages, prices are sorted from lowest to highest. The **Cheapest** label includes your own store price. Flags identify each region.
 
 ![ELDEN RING prices in five regions compared in USD](docs/multi-region.png)
 
@@ -94,8 +94,14 @@ Pick the color, font size, placement and rounding of converted prices. Hide them
 ### Reliable rates
 Daily reference rates from ExchangeRate-API, with a backup provider. If both are unreachable, the last valid rates are kept for up to 72 hours with a clear warning.
 
-### Safe by design
-The plugin never runs on login, account or checkout pages and never changes what Steam charges. Cart and wishlist totals are looked up on Steam itself, using only item IDs and no cookies. Nothing about your account, cart or wishlist goes to anyone else.
+### Security & reliability
+
+- **Signed updates.** Before installing an update, the plugin checks its digital signature and verifies the destination paths. If either check fails, installation stops.
+- **Recovery.** If a file replacement fails, the updater tries to restore the previous files and checks their contents. If it cannot confirm recovery, it warns you and pauses updates for that session.
+- **Independent features.** If a cart, wishlist or comparison panel fails, price conversion can keep working. The plugin skips prices it cannot interpret reliably.
+- **Installer safeguards.** Setup backs up Millennium’s configuration before changing it. If it cannot read the plugin list safely, it leaves the file alone. You may need to enable the plugin manually.
+
+The plugin skips login, account and checkout pages. It does not change what Steam charges. See [Privacy](PRIVACY.md) for details on requests to Steam and exchange-rate providers.
 
 ### What works where
 
@@ -122,7 +128,9 @@ The plugin never runs on login, account or checkout pages and never changes what
 2. Download **Steam-Currency-Converter-Setup-1.1.1.exe** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
 3. Open the Store, pick your display currency and press **Save and start**.
 
-The setup file is not signed with a paid certificate, so Windows may say **Windows protected your PC**. Choose **More info**, then **Run anyway**. To remove the plugin later, use Windows **Installed apps**.
+The Windows installer is not Authenticode-signed, so Windows may show an unknown publisher warning. If you prefer manual installation, use the ZIP below.
+
+To remove the plugin later, use Windows **Installed apps**.
 
 <details>
 <summary><b>Manual install (ZIP)</b></summary>
@@ -175,7 +183,7 @@ The plugin is free and always will be. If it saved you some maths (or some money
 
 ### المميزات
 - دعم 44 عملة.
-- مقارنة سعر اللعبة بسعرها الرسمي في منطقة ثانية، مثل أوكرانيا أو تركيا.
+- قارن سعر اللعبة في 5 مناطق كحد أقصى من أصل 39، وشوف إذا كان متجرك هو الأرخص.
 - مقارنة إجمالي العربة كاملة بين المناطق.
 - ميزانية قائمة الأمنيات: مجموع الألعاب المخفّضة وكم توفّر.
 - مشاركة المقارنة كصورة جاهزة.
@@ -187,7 +195,13 @@ The plugin is free and always will be. If it saved you some maths (or some money
 - ما تحوّل الأسعار المشطوبة.
 - ما تشتغل في صفحات الدخول والحساب والدفع، وما تغير السعر اللي تدفعه.
 
-### مقارنة السعر مع منطقة ثانية
+### كيف تقارن الأسعار بين المناطق؟
+
+اختر منطقة أساسية، ثم أضف حتى 4 مناطق من **مناطق إضافية**. في صفحة اللعبة بتشوف علم كل دولة وسعرها، مرتبة من الأرخص للأغلى. علامة **الأرخص** تشمل سعر متجرك، فإذا كان سعرك الأقل تظهر بجانبه.
+
+![مقارنة خمس مناطق بالدولار](docs/multi-region.png)
+
+### المقارنة مع منطقة واحدة
 في صفحة أي لعبة يطلع مربع فيه سعرها الرسمي في المنطقة اللي تختارها، وسعرك، والسعرين بالعملتين، ومعه أرخص أو أغلى بكم بالمية.
 
 وتقدر تخلي الرقم اللي جنب كل سعر هو سعر المنطقة الثانية، حتى في صفحة البحث والتخفيضات.
@@ -200,12 +214,19 @@ The plugin is free and always will be. If it saved you some maths (or some money
 
 المقارنة للمعلومة بس، وتغيير منطقة حسابك عشان الأسعار مخالف لشروط ستيم.
 
+### الأمان واستقرار الإضافة
+
+- **التحديثات الموقّعة** — تتحقق الإضافة من التوقيع الرقمي ومسارات الملفات قبل التثبيت، وتوقف التحديث إذا تعذّر التحقق.
+- **استرجاع الملفات** — إذا فشل استبدال ملف، تحاول الإضافة استرجاع الملفات السابقة وتفحص محتواها. إذا تعذّر تأكيد الاسترجاع، يظهر تنبيه وتتوقف التحديثات خلال الجلسة.
+- **استقلال المميزات** — إذا تعطّلت مقارنة العربة أو ميزانية الأمنيات، يقدر تحويل الأسعار يستمر. وإذا ما قدرت الإضافة تقرأ السعر بثقة، ما تعرض قيمة محوّلة له.
+- **حماية إعدادات Millennium** — يحتفظ المثبّت بنسخة احتياطية قبل التعديل. إذا تعذّرت قراءة قائمة الإضافات بأمان، يترك الملف كما هو، وقد تحتاج تفعّل الإضافة يدويًا.
+
 ### طريقة التركيب
 1. ثبّت [Millennium](https://steambrew.app/).
 2. حمّل ملف **Setup** من [آخر إصدار](https://github.com/Ramix31/steam-currency-converter/releases/latest) وافتحه، وهو يركّب الإضافة ويفعّلها ويشغّل ستيم.
 3. افتح المتجر واختر عملتك واضغط **حفظ وبدء التحويل**.
 
-إذا طلع تحذير من ويندوز، اضغط **معلومات إضافية** ثم **تشغيل على أي حال**، لأن الملف غير موقّع بشهادة مدفوعة.
+ملف التثبيت غير موقّع بشهادة ويندوز، لذلك قد يظهر تحذير «ناشر غير معروف». تقدر تستخدم ملف ZIP للتركيب اليدوي. التحديثات من داخل ستيم لها توقيع رقمي مستقل.
 
 **التركيب اليدوي (ZIP):**
 1. ثبّت Millennium واقفل ستيم بالكامل.
