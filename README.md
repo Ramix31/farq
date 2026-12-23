@@ -10,7 +10,7 @@
 <a href="https://github.com/Ramix31/steam-currency-converter/releases/latest"><img src="https://img.shields.io/github/v/release/Ramix31/steam-currency-converter?style=for-the-badge&colorA=171a21&color=a4d007&label=release" alt="Release"></a>
 <a href="https://github.com/Ramix31/steam-currency-converter/releases"><img src="https://img.shields.io/github/downloads/Ramix31/steam-currency-converter/total?style=for-the-badge&colorA=171a21&color=4c6b22" alt="Downloads"></a>
 <img src="https://img.shields.io/badge/platform-Steam%20%7C%20Windows-1b2838?style=for-the-badge&colorA=171a21&logo=steam&logoColor=c7d5e0" alt="Platform: Steam | Windows">
-<img src="https://img.shields.io/badge/currencies-46-66c0f4?style=for-the-badge&colorA=171a21" alt="46 currencies">
+<img src="https://img.shields.io/badge/currencies-44-66c0f4?style=for-the-badge&colorA=171a21" alt="44 currencies">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-c7d5e0?style=for-the-badge&colorA=171a21" alt="MIT license"></a>
 
 <br><br>
@@ -119,7 +119,7 @@ The plugin never runs on login, account or checkout pages and never changes what
 ## 📥 Install
 
 1. Install [Millennium](https://steambrew.app/).
-2. Download **Steam-Currency-Converter-Setup-1.1.0.exe** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
+2. Download **Steam-Currency-Converter-Setup-1.1.1.exe** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
 3. Open the Store, pick your display currency and press **Save and start**.
 
 The setup file is not signed with a paid certificate, so Windows may say **Windows protected your PC**. Choose **More info**, then **Run anyway**. To remove the plugin later, use Windows **Installed apps**.
@@ -129,7 +129,7 @@ The setup file is not signed with a paid certificate, so Windows may say **Windo
 
 1. Install [Millennium](https://steambrew.app/).
 2. Close Steam completely (right-click the tray icon, then **Exit**).
-3. Download **Steam-Currency-Converter-1.1.0.zip** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and extract it.
+3. Download **Steam-Currency-Converter-1.1.1.zip** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and extract it.
 4. Copy the `steam-currency-converter` folder into `Steam/millennium/plugins`, so that you get `plugins/steam-currency-converter/plugin.json`.
 5. Start Steam and enable **Steam Currency Converter** in Millennium's plugin settings.
 6. Open the Store, pick your display currency and press **Save and start**.
@@ -174,7 +174,7 @@ The plugin is free and always will be. If it saved you some maths (or some money
 ![الأسعار المحوّلة في متجر ستيم](docs/store.png)
 
 ### المميزات
-- دعم 46 عملة.
+- دعم 44 عملة.
 - مقارنة سعر اللعبة بسعرها الرسمي في منطقة ثانية، مثل أوكرانيا أو تركيا.
 - مقارنة إجمالي العربة كاملة بين المناطق.
 - ميزانية قائمة الأمنيات: مجموع الألعاب المخفّضة وكم توفّر.

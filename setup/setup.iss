@@ -1,4 +1,4 @@
-﻿; Build with Inno Setup 6: ISCC /DPluginVer=1.1.0 setup.iss
+﻿; Build: ISCC /DPluginVer=1.1.1 setup.iss
 #define Plugin "steam-currency-converter"
 [Setup]
 AppId=SteamCurrencyConverterMillennium
@@ -196,6 +196,10 @@ begin
   Q := Pos(']', Rest);
   if Q = 0 then Exit;
   Items := Copy(Rest, 1, Q - 1);
+  if (Pos('[', Items) > 0) or (Pos('{', Items) > 0) then Exit;
+  Q := Length(S);
+  while Blank(S[Q]) do Q := Q - 1;
+  if S[Q] <> '}' then Exit;
   if Pos('"{#Plugin}"', Items) > 0 then begin Result := True; Exit; end;
   if Pos('"', Items) > 0 then Rest := ', ' + Rest;
   if not CopyFile(Name, Name + '.scc-backup', False) then Exit;

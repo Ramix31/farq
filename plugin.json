@@ -1,8 +1,8 @@
 {
   "name": "steam-currency-converter",
   "common_name": "Steam Currency Converter",
-  "version": "1.1.0",
-  "description": "Local price conversion for 46 Steam currencies, plus regional price comparison",
+  "version": "1.1.1",
+  "description": "Local price conversion for 44 currencies, plus regional price comparison",
   "backendType": "lua",
-  "build": 7
+  "build": 8
 }

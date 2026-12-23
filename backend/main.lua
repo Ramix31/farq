@@ -19,7 +19,7 @@ local function fetch(backup,now)
  end
  assert(stamp and stamp<=now+3600 and stamp>now-259200)
  local rates,count={},0
- for code in string.gmatch("USD GBP EUR CHF RUB PLN BRL JPY NOK IDR MYR PHP SGD THB VND KRW TRY UAH MXN CAD AUD NZD CNY INR CLP PEN COP ZAR HKD TWD SAR AED SEK ARS BYN KZT KWD QAR CRC UYU BGN HRK CZK DKK HUF RON","%u%u%u") do
+ for code in string.gmatch("USD GBP EUR CHF RUB PLN BRL JPY NOK IDR MYR PHP SGD THB VND KRW TRY UAH MXN CAD AUD NZD CNY INR CLP PEN COP ZAR HKD TWD SAR AED SEK ARS BYN KZT KWD QAR CRC UYU CZK DKK HUF RON","%u%u%u") do
   local value=tonumber(backup and x.usd[code:lower()] or (not backup and x.rates[code] or nil))
   if value and value>0 and value<1e9 then rates[code]=value;count=count+1 end
  end
@@ -31,7 +31,7 @@ function GetRates()
  if cached and now<expiry then return cached end
  if now<retry then return "{}" end
  local ok,result,n=pcall(fetch,false,now)
- if not ok or n<46 then
+ if not ok or n<44 then
   local alt,other,k=pcall(fetch,true,now)
   if alt and (not ok or k>n) then ok,result=true,other end
  end
@@ -5800,7 +5800,7 @@ local function authenticated(body)
  return json.decode(envelope.payload)
 end
 
-local BUILD=7
+local BUILD=8
 local files={".millennium/Dist/index.js",".millennium/Dist/webkit.js","backend/main.lua","plugin.json"}
 local root=M.steam_path().."/millennium/plugins/steam-currency-converter/"
 local fs=require("fs")
@@ -5832,28 +5832,59 @@ local function validate(pkg)
  assert(info.name==pkg.id and type(info.version)=="string" and info.version:match("^%d+%.%d+%.%d+$") and info.backendType=="lua" and info.build==pkg.build)
  assert(pkg.files["backend/main.lua"]:find("local BUILD="..string.format("%.0f",pkg.build).."\n",1,true))
 end
+-- is_symlink does not see Windows junctions, so compare the real location too.
+local function inside(sub)
+ if not fs.canonical then return false end
+ local a,b=fs.canonical(root),fs.canonical(root..sub)
+ if not a or not b or a=="" or b=="" then return false end
+ local function norm(p)return (p:gsub("\\","/"):gsub("/+$",""):lower())end
+ return norm(b)==norm(a).."/"..sub:lower()
+end
 local function install(pkg)
  validate(pkg)
- assert(not fs.is_symlink(root..".millennium") and not fs.is_symlink(root..".millennium/Dist") and not fs.is_symlink(root.."backend"))
+ if fs.is_symlink(root..".millennium") or fs.is_symlink(root..".millennium/Dist") or fs.is_symlink(root.."backend") then return "blocked" end
+ local original={}
+ for _,n in ipairs(files) do
+  if not inside(n) then return "blocked" end
+  original[n]=read(root..n)
+ end
  for _,n in ipairs(files) do
   local p=root..n
-  assert(not fs.is_symlink(p))
-  write(p..".scc-bak",read(p))
+  assert(inside(n) and not fs.is_symlink(p))
+  write(p..".scc-bak",original[n])
   write(p..".scc-new",pkg.files[n])
  end
- local changed={}
  local ok=pcall(function()
   for _,n in ipairs(files) do
    local p=root..n
-   changed[#changed+1]=p
+   assert(inside(n) and inside(n..".scc-new"))
+   assert(read(p..".scc-new")==pkg.files[n])
    assert(fs.rename(p..".scc-new",p,true))
    assert(read(p)==pkg.files[n])
   end
  end)
- if not ok then
-  for _,p in ipairs(changed) do pcall(function()write(p,read(p..".scc-bak"))end) end
-  error("update failed")
+ if ok then return "installed" end
+ -- Restore only changed files, atomically. Keep the disk backups intact.
+ for _,n in ipairs(files) do
+  pcall(function()
+   local p=root..n
+   assert(inside(n))
+   if read(p)~=original[n] then
+    write(p..".scc-new",original[n])
+    assert(inside(n..".scc-new") and inside(n))
+    assert(fs.rename(p..".scc-new",p,true))
+   end
+  end)
  end
+ local complete=true
+ for _,n in ipairs(files) do
+  if not pcall(function()assert(inside(n) and read(root..n)==original[n])end) then
+   complete=false
+   log:info("Restore not verified: "..n)
+  end
+ end
+ if not complete then return "recovery" end
+ return "failed"
 end
 local updateVersion
 local pending,installed,last,state=nil,nil,0,"idle"
@@ -5861,7 +5892,7 @@ local function result()
  return json.encode({state=state,updateVersion=updateVersion})
 end
 local function check(force)
- if installed or os.time()-last<(force and 30 or 21600) then return result() end
+ if state=="recovery" or installed or os.time()-last<(force and 30 or 21600) then return result() end
  last=os.time()
  local received=false
  local ok,pkg=pcall(function()
@@ -5880,8 +5911,10 @@ local function check(force)
 end
 local function applyUpdate()
  if pending and not installed then
-  if pcall(install,pending) then installed=pending.build;pending=nil;state="installed"
-  else state="failed" end
+  local ok,outcome=pcall(install,pending)
+  state=ok and outcome or "failed"
+  if state=="installed" then installed=pending.build end
+  if state~="failed" then pending=nil end
  end
  return result()
 end
@@ -5889,5 +5922,5 @@ end
 function PollUpdates()return check(false)end
 function CheckUpdates()return check(true)end
 function InstallUpdate()return applyUpdate()end
-return {PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,on_load=function() log:info("Steam Currency Converter 1.1.0 ready");M.ready() end,
+return {PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,on_load=function() log:info("Steam Currency Converter 1.1.1 ready");M.ready() end,
 on_unload=function()end,on_frontend_loaded=function()end,GetRates=GetRates}
