@@ -3,9 +3,9 @@
 #define Plugin "steam-currency-converter"
 [Setup]
 AppId=SteamCurrencyConverterMillennium
-AppName=Steam Currency Converter
+AppName=Farq
 AppVersion={#PluginVer}
-AppVerName=Steam Currency Converter {#PluginVer}
+AppVerName=Farq {#PluginVer}
 AppPublisher=Ramix31
 AppPublisherURL=https://github.com/Ramix31/steam-currency-converter
 VersionInfoVersion={#PluginVer}
@@ -25,7 +25,7 @@ WizardStyle=modern
 WizardSmallImageFile=logo.png
 WizardImageFile=banner.png
 OutputDir=..\out
-OutputBaseFilename=Steam-Currency-Converter-Setup-{#PluginVer}
+OutputBaseFilename=Farq-Setup-{#PluginVer}
 Compression=lzma2
 SolidCompression=yes
 
@@ -65,9 +65,9 @@ es.OpenSteam=Abrir Steam
 en.Done=Open the Steam Store, choose your currency and press Save and start.
 ar.Done=افتح متجر ستيم، اختر عملتك واضغط حفظ وبدء.
 es.Done=Abre la tienda de Steam, elige tu moneda y guarda.
-en.EnableSelf=Last step: in Steam, open Millennium's plugin settings and turn on Steam Currency Converter.
-ar.EnableSelf=آخر خطوة: افتح إعدادات الإضافات في Millennium داخل ستيم وفعّل Steam Currency Converter.
-es.EnableSelf=Último paso: en Steam, abre los ajustes de complementos de Millennium y activa Steam Currency Converter.
+en.EnableSelf=Last step: in Steam, open Millennium's plugin settings and turn on Farq.
+ar.EnableSelf=آخر خطوة: افتح إعدادات الإضافات في Millennium داخل ستيم وفعّل Farq.
+es.EnableSelf=Último paso: en Steam, abre los ajustes de complementos de Millennium y activa Farq.
 
 [Files]
 Source: Guard.exe; Flags: dontcopy
