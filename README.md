@@ -11,7 +11,7 @@
 <a href="https://github.com/Ramix31/farq/releases/latest"><img src="https://img.shields.io/github/v/release/Ramix31/farq?style=for-the-badge&colorA=171a21&color=a4d007&label=release" alt="Release"></a>
 <a href="https://github.com/Ramix31/farq/releases"><img src="https://img.shields.io/github/downloads/Ramix31/farq/total?style=for-the-badge&colorA=171a21&color=4c6b22" alt="Downloads"></a>
 <img src="https://img.shields.io/badge/platform-Steam%20%7C%20Windows-1b2838?style=for-the-badge&colorA=171a21&logo=steam&logoColor=c7d5e0" alt="Platform: Steam | Windows">
-<img src="https://img.shields.io/badge/currencies-44-66c0f4?style=for-the-badge&colorA=171a21" alt="44 currencies">
+<img src="https://img.shields.io/badge/currencies-45-66c0f4?style=for-the-badge&colorA=171a21" alt="45 currencies">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-c7d5e0?style=for-the-badge&colorA=171a21" alt="MIT license"></a>
 
 <br><br>
@@ -199,7 +199,7 @@ The plugin is free and always will be. If it saved you some maths (or some money
 ![الأسعار المحوّلة في متجر ستيم](docs/store.png)
 
 ### المميزات
-- دعم 44 عملة.
+- دعم 45 عملة.
 - قارن سعر اللعبة في 5 مناطق كحد أقصى من أصل 39، وشوف إذا كان متجرك هو الأرخص.
 - سجل للأسعار اللي شفتها في صفحة كل لعبة.
 - تنبيه إذا وصلت اللعبة للسعر اللي تبيه.

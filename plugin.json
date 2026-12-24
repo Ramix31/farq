@@ -4,5 +4,5 @@
   "version": "1.2.0",
   "description": "Compare Steam prices between regions, in your currency",
   "backendType": "lua",
-  "build": 10
+  "build": 11
 }
