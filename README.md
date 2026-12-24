@@ -7,16 +7,16 @@
 
 **See Steam prices in your currency and compare up to five regions without leaving the Store.**
 
-<a href="https://github.com/Ramix31/steam-currency-converter/stargazers"><img src="https://img.shields.io/github/stars/Ramix31/steam-currency-converter?style=for-the-badge&colorA=171a21&color=66c0f4&logo=github&logoColor=c7d5e0" alt="Stars"></a>
-<a href="https://github.com/Ramix31/steam-currency-converter/releases/latest"><img src="https://img.shields.io/github/v/release/Ramix31/steam-currency-converter?style=for-the-badge&colorA=171a21&color=a4d007&label=release" alt="Release"></a>
-<a href="https://github.com/Ramix31/steam-currency-converter/releases"><img src="https://img.shields.io/github/downloads/Ramix31/steam-currency-converter/total?style=for-the-badge&colorA=171a21&color=4c6b22" alt="Downloads"></a>
+<a href="https://github.com/Ramix31/farq/stargazers"><img src="https://img.shields.io/github/stars/Ramix31/farq?style=for-the-badge&colorA=171a21&color=66c0f4&logo=github&logoColor=c7d5e0" alt="Stars"></a>
+<a href="https://github.com/Ramix31/farq/releases/latest"><img src="https://img.shields.io/github/v/release/Ramix31/farq?style=for-the-badge&colorA=171a21&color=a4d007&label=release" alt="Release"></a>
+<a href="https://github.com/Ramix31/farq/releases"><img src="https://img.shields.io/github/downloads/Ramix31/farq/total?style=for-the-badge&colorA=171a21&color=4c6b22" alt="Downloads"></a>
 <img src="https://img.shields.io/badge/platform-Steam%20%7C%20Windows-1b2838?style=for-the-badge&colorA=171a21&logo=steam&logoColor=c7d5e0" alt="Platform: Steam | Windows">
 <img src="https://img.shields.io/badge/currencies-44-66c0f4?style=for-the-badge&colorA=171a21" alt="44 currencies">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-c7d5e0?style=for-the-badge&colorA=171a21" alt="MIT license"></a>
 
 <br><br>
 
-<a href="https://github.com/Ramix31/steam-currency-converter/releases/latest"><img src="https://img.shields.io/badge/download-latest%20release-a4d007?style=for-the-badge&colorA=4c6b22&logo=github&logoColor=white" height="40" alt="Download latest release"></a>
+<a href="https://github.com/Ramix31/farq/releases/latest"><img src="https://img.shields.io/badge/download-latest%20release-a4d007?style=for-the-badge&colorA=4c6b22&logo=github&logoColor=white" height="40" alt="Download latest release"></a>
 <a href="https://ko-fi.com/rahk_04"><img src="https://img.shields.io/badge/support-Ko--fi-FF5E5B?style=for-the-badge&colorA=171a21&logo=ko-fi&logoColor=white" height="40" alt="Support on Ko-fi"></a>
 
 <br><br>
@@ -144,7 +144,7 @@ The plugin does not run on login, account and checkout pages, and it does not ch
 ## 📥 Install
 
 1. Install [Millennium](https://steambrew.app/).
-2. Download **Farq-Setup-1.2.0.exe** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
+2. Download **Farq-Setup-1.2.0.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
 3. Open the Store, pick your display currency and press **Save and start**.
 
 The Windows installer is not Authenticode-signed, so Windows may show an unknown publisher warning. If you prefer manual installation, use the ZIP below.
@@ -156,7 +156,7 @@ To remove the plugin later, use Windows **Installed apps**.
 
 1. Install [Millennium](https://steambrew.app/).
 2. Close Steam completely (right-click the tray icon, then **Exit**).
-3. Download **Farq-1.2.0.zip** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and extract it.
+3. Download **Farq-1.2.0.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
 4. Copy the `steam-currency-converter` folder into `Steam/millennium/plugins`, so that you get `plugins/steam-currency-converter/plugin.json`.
 5. Start Steam and enable **Farq** in Millennium's plugin settings.
 6. Open the Store, pick your display currency and press **Save and start**.
@@ -171,7 +171,7 @@ To change settings later, click the currency button at the bottom left of the St
 - **A `?` badge:** the store symbol is ambiguous. Open the panel and choose the store currency.
 - **A warning badge:** rates could not be refreshed. Check your connection and press **Retry**.
 
-Still stuck? [Open an issue](https://github.com/Ramix31/steam-currency-converter/issues/new) with the page link, your store currency, your display currency and a screenshot.
+Still stuck? [Open an issue](https://github.com/Ramix31/farq/issues/new) with the page link, your store currency, your display currency and a screenshot.
 
 ## 🔒 Privacy
 
@@ -240,14 +240,14 @@ The plugin is free and always will be. If it saved you some maths (or some money
 
 ### طريقة التركيب
 1. ثبّت [Millennium](https://steambrew.app/).
-2. حمّل ملف **Setup** من [آخر إصدار](https://github.com/Ramix31/steam-currency-converter/releases/latest) وافتحه، وهو يركّب الإضافة ويفعّلها ويشغّل ستيم.
+2. حمّل ملف **Setup** من [آخر إصدار](https://github.com/Ramix31/farq/releases/latest) وافتحه، وهو يركّب الإضافة ويفعّلها ويشغّل ستيم.
 3. افتح المتجر واختر عملتك واضغط **حفظ وبدء التحويل**.
 
 ملف التثبيت غير موقّع بشهادة ويندوز، لذلك قد يظهر تحذير «ناشر غير معروف». تقدر تستخدم ملف ZIP للتركيب اليدوي. التحديثات من داخل ستيم لها توقيع رقمي مستقل.
 
 **التركيب اليدوي (ZIP):**
 1. ثبّت Millennium واقفل ستيم بالكامل.
-2. حمّل ملف ZIP من [آخر إصدار](https://github.com/Ramix31/steam-currency-converter/releases/latest) وفك الضغط عنه.
+2. حمّل ملف ZIP من [آخر إصدار](https://github.com/Ramix31/farq/releases/latest) وفك الضغط عنه.
 3. انقل مجلد `steam-currency-converter` إلى `Steam\millennium\plugins`.
 4. شغّل ستيم وفعّل الإضافة من إعدادات Millennium.
 5. افتح المتجر واختر عملتك واضغط **حفظ وبدء التحويل**.
