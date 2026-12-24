@@ -1,4 +1,5 @@
-﻿; Build: ISCC /DPluginVer=1.1.1 setup.iss
+﻿; Build Guard.exe first: csc /target:exe /r:System.Runtime.Serialization.dll Guard.cs
+; Then: ISCC /DPluginVer=1.2.0 setup.iss
 #define Plugin "steam-currency-converter"
 [Setup]
 AppId=SteamCurrencyConverterMillennium
@@ -69,6 +70,7 @@ ar.EnableSelf=آخر خطوة: افتح إعدادات الإضافات في Mil
 es.EnableSelf=Último paso: en Steam, abre los ajustes de complementos de Millennium y activa Steam Currency Converter.
 
 [Files]
+Source: Guard.exe; Flags: dontcopy
 Source: ..\plugin.json; DestDir: {app}; Flags: ignoreversion
 Source: ..\backend\main.lua; DestDir: {app}\backend; Flags: ignoreversion
 Source: ..\.millennium\Dist\webkit.js; DestDir: {app}\.millennium\Dist; Flags: ignoreversion
@@ -79,12 +81,17 @@ Source: icon.ico; DestDir: {localappdata}\Steam Currency Converter; Flags: ignor
 Filename: {code:SteamDir}\steam.exe; Description: {cm:OpenSteam}; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]
+Type: files; Name: {app}\update.scc-journal
+Type: files; Name: {app}\update-mode.txt
+Type: files; Name: {app}\update-mode.txt.tmp
 Type: files; Name: {app}\*.scc-new
 Type: files; Name: {app}\*.scc-bak
 Type: files; Name: {app}\backend\*.scc-new
 Type: files; Name: {app}\backend\*.scc-bak
 Type: files; Name: {app}\.millennium\Dist\*.scc-new
 Type: files; Name: {app}\.millennium\Dist\*.scc-bak
+
+Type: dirifempty; Name: {app}
 
 [Code]
 var Enabled: Boolean;
@@ -149,6 +156,12 @@ var I, Code: Integer; Game: Cardinal;
 begin
   Result := '';
   try
+    Result := CustomMessage('Cancelled');
+    if CompareText(ExpandConstant('{app}'), SteamDir('') + '\millennium\plugins\{#Plugin}') <> 0 then Exit;
+    ExtractTemporaryFile('Guard.exe');
+    if not Exec(ExpandConstant('{tmp}\Guard.exe'), 'protect "' + SteamDir('') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) then Exit;
+    if Code <> 0 then Exit;
+    Result := '';
     if not SteamRunning then Exit;
     if RegQueryDWordValue(HKCU, 'Software\Valve\Steam', 'RunningAppID', Game) and (Game <> 0) then begin
       Result := CustomMessage('Game'); Exit;
@@ -162,53 +175,50 @@ begin
     Exec(SteamDir('') + '\steam.exe', '-shutdown', '', SW_SHOW, ewNoWait, Code);
     for I := 1 to 60 do begin
       Sleep(1000);
-      if not SteamRunning then Exit;
+      Result := CustomMessage('Cancelled');
+    if CompareText(ExpandConstant('{app}'), SteamDir('') + '\millennium\plugins\{#Plugin}') <> 0 then Exit;
+    ExtractTemporaryFile('Guard.exe');
+    if not Exec(ExpandConstant('{tmp}\Guard.exe'), 'protect "' + SteamDir('') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) then Exit;
+    if Code <> 0 then Exit;
+    Result := '';
+    if not SteamRunning then Exit;
     end;
     Result := CustomMessage('Cancelled');
   except
-    Log('Steam check failed: ' + GetExceptionMessage);
+    Result := CustomMessage('Cancelled'); Log('Steam check failed: ' + GetExceptionMessage);
   end;
 end;
 
-function Blank(C: AnsiChar): Boolean;
+function EnablePlugin: Boolean;
+var Code: Integer;
 begin
-  Result := (C = ' ') or (C = #9) or (C = #13) or (C = #10);
+ Result := Exec(ExpandConstant('{tmp}\Guard.exe'), 'enable "' + SteamDir('') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
-{ Adds the plugin to Millennium's list as text, so every other setting stays byte for byte the same. }
-function EnablePlugin: Boolean;
-var Name: String; S, Rest, Items: AnsiString; P, Q: Integer;
+// Retire only a stale recovery marker, and only after verifying the complete install.
+procedure ConfirmInstallation;
+var Dir, Journal: String;
 begin
-  Result := False;
-  Name := SteamDir('') + '\millennium\config\config.json';
-  if not LoadStringFromFile(Name, S) then Exit;
-  P := Pos('"enabledPlugins"', S);
-  if P = 0 then Exit;
-  P := P + Length('"enabledPlugins"');
-  Rest := Copy(S, P, Length(S));
-  if Pos('"enabledPlugins"', Rest) > 0 then Exit;
-  while (P <= Length(S)) and Blank(S[P]) do P := P + 1;
-  if (P > Length(S)) or (S[P] <> ':') then Exit;
-  P := P + 1;
-  while (P <= Length(S)) and Blank(S[P]) do P := P + 1;
-  if (P > Length(S)) or (S[P] <> '[') then Exit;
-  Rest := Copy(S, P + 1, Length(S));
-  Q := Pos(']', Rest);
-  if Q = 0 then Exit;
-  Items := Copy(Rest, 1, Q - 1);
-  if (Pos('[', Items) > 0) or (Pos('{', Items) > 0) then Exit;
-  Q := Length(S);
-  while Blank(S[Q]) do Q := Q - 1;
-  if S[Q] <> '}' then Exit;
-  if Pos('"{#Plugin}"', Items) > 0 then begin Result := True; Exit; end;
-  if Pos('"', Items) > 0 then Rest := ', ' + Rest;
-  if not CopyFile(Name, Name + '.scc-backup', False) then Exit;
-  Result := SaveStringToFile(Name, Copy(S, 1, P) + '"{#Plugin}"' + Rest, False);
+  Dir := ExpandConstant('{app}');
+  Journal := Dir + '\update.scc-journal';
+  if CompareText(GetSHA256OfFile(Dir + '\plugin.json'), '{#GetSHA256OfFile(SourcePath + "..\plugin.json")}') <> 0 then
+    RaiseException('Installation verification failed: plugin.json');
+  if CompareText(GetSHA256OfFile(Dir + '\backend\main.lua'), '{#GetSHA256OfFile(SourcePath + "..\backend\main.lua")}') <> 0 then
+    RaiseException('Installation verification failed: backend\main.lua');
+  if CompareText(GetSHA256OfFile(Dir + '\.millennium\Dist\index.js'), '{#GetSHA256OfFile(SourcePath + "..\.millennium\Dist\index.js")}') <> 0 then
+    RaiseException('Installation verification failed: .millennium\Dist\index.js');
+  if CompareText(GetSHA256OfFile(Dir + '\.millennium\Dist\webkit.js'), '{#GetSHA256OfFile(SourcePath + "..\.millennium\Dist\webkit.js")}') <> 0 then
+    RaiseException('Installation verification failed: .millennium\Dist\webkit.js');
+  if FileExists(Journal) and not DeleteFile(Journal) then
+    RaiseException('Could not clear the previous update journal.');
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssPostInstall then Enabled := EnablePlugin;
+  if CurStep = ssPostInstall then begin
+    ConfirmInstallation;
+    Enabled := EnablePlugin;
+  end;
 end;
 
 procedure InitializeWizard;

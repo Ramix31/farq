@@ -42,42 +42,60 @@ Store pages, cart and total, wishlist, search and sales: each price gets a small
 ### Set it up in seconds
 On your first store visit a panel asks which currency you want. The store currency is detected automatically. For an ambiguous symbol like `$` or `¥`, the plugin asks instead of guessing. Search works by country, currency name or code.
 
-![The settings panel](docs/settings.png)
+<img src="docs/settings.png" width="420" alt="The settings panel">
 
-### Compare up to five regions
+### Your price, your last price and the cheapest region
 
-Choose from 39 regions. Pick a primary region and add up to four more under **Extra regions**. On game pages, prices are sorted from lowest to highest. The **Cheapest** label includes your own store price. Flags identify each region.
+Every game page gets one box: what you pay, the last price you saw, and the cheapest of up to five regions you pick from 39. Press **Compare regions** for the full list, sorted from lowest to highest, with a small chart of the prices you have seen.
 
-![ELDEN RING prices in five regions compared in USD](docs/multi-region.png)
+![Game page box with five regions, price history and a price alert field](docs/game.png)
 
-### Compare your whole cart
+<sub>The price history is recorded on your PC as you visit game pages. It is not a full Steam price history.</sub>
 
-The cart page shows what the same cart would cost in each region you picked, next to your own store. If something is not sold in a region, the row says how many items are missing and the percentage only counts the rest.
+### Set a price, get an alert
 
-<img src="docs/cart.png" width="420" alt="The same cart priced in five regions">
+Type a price under **Alert me at**. When Steam's price reaches it, an alert shows up the next time you are in the Store. You can follow up to 50 games.
 
-### Wishlist budget
-On your own wishlist a box adds up what the games on sale cost right now, how much you save, and the price of the whole list.
+<img src="docs/alert.png" width="370" alt="Price target reached alert">
+
+### Compare from any list
+
+Hold the mouse over a game in the Store to see its price in your regions without opening the page.
+
+![Region prices shown while hovering over a game](docs/hover.png)
+
+### Best basket for your budget
+
+On your own wishlist, a box adds up the games on sale, how much you save, and the price of the whole list. Press **Plan a basket**, type what you have, and it picks the games that save you the most or the most games for the money.
+
+![Games picked from a wishlist for a 60 dollar budget](docs/wishlist.png)
+
+### Your spending and the next sale
+
+The **Budget** tab adds up what you spent in the last 30 days, compares it with earlier periods, and lets you set a monthly limit. It is off until you turn it on, and amounts stay hidden until you press **Show**. The same tab counts down to the major Steam sales.
+
+<img src="docs/budget.png" width="400" alt="Budget tab with 30-day spending, monthly limit, price targets and sale dates">
+
+### Check the cart before you pay
+
+The cart page shows what the same cart would cost in each region you picked. It also tells you if your wallet is short or the cart passes your monthly limit. If something is not sold in a region, the row says how many items are missing and the percentage only counts the rest.
+
+<img src="docs/cart.png" width="412" alt="The same cart priced in five regions, with wallet and limit warnings">
+
+<sub>The account data in these screenshots is example data.</sub>
 
 ### Share a comparison
 Press **Share as image** under a comparison, then **Copy image**, and paste it into any chat.
 
 <img src="docs/share.png" width="600" alt="A shareable image comparing ELDEN RING prices">
 
-### Compare with another region
-Is a game cheaper in another Steam region? On every game page a box shows the official Steam price of the same game in the region you pick (Ukraine by default, 39 regions available), converted to your currency and labelled cheaper, about the same or more expensive.
+### Region prices next to every price
 
-![Region comparison on a game page](docs/compare.png)
-
-<sub>US store compared with Ukraine: dollars and hryvnias.</sub>
-
-Both prices are shown in both currencies, so you can compare at a glance.
-
-You can also make the badge next to every price show the compare-region price instead of the converted price, on game pages, editions, DLC rows, search and sales:
+The badge next to a price can show the compare-region price instead of the converted one, on game pages, editions, DLC rows, search and sales:
 
 ![Region price on every edition](docs/compare-badges.png)
 
-<sub>US store compared with China: dollars and yuan.</sub>
+<sub>US store compared with China.</sub>
 
 ![Region prices in search results](docs/compare-search.png)
 
@@ -101,7 +119,7 @@ Daily reference rates from ExchangeRate-API, with a backup provider. If both are
 - **Independent features.** If a cart, wishlist or comparison panel fails, price conversion can keep working. The plugin skips prices it cannot interpret reliably.
 - **Installer safeguards.** Setup backs up Millennium’s configuration before changing it. If it cannot read the plugin list safely, it leaves the file alone. You may need to enable the plugin manually.
 
-The plugin skips login, account and checkout pages. It does not change what Steam charges. See [Privacy](PRIVACY.md) for details on requests to Steam and exchange-rate providers.
+The plugin does not run on login, account and checkout pages, and it does not change what Steam charges. If you turn on spending, it reads your purchase history in the background. See [Privacy](PRIVACY.md) for details on requests to Steam and exchange-rate providers.
 
 ### What works where
 
@@ -117,7 +135,7 @@ The plugin skips login, account and checkout pages. It does not change what Stea
 | Page | Region comparison |
 |---|:-:|
 | Game pages (box and every edition) | ✅ |
-| Search, sales and game lists | ✅ (badge mode) |
+| Search, sales and game lists | ✅ (hover, or badge mode) |
 | Cart | ✅ (total) |
 
 <sub>An ambiguous symbol such as `$` or `¥` needs a one-time manual pick.</sub>
@@ -125,7 +143,7 @@ The plugin skips login, account and checkout pages. It does not change what Stea
 ## 📥 Install
 
 1. Install [Millennium](https://steambrew.app/).
-2. Download **Steam-Currency-Converter-Setup-1.1.1.exe** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
+2. Download **Steam-Currency-Converter-Setup-1.2.0.exe** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
 3. Open the Store, pick your display currency and press **Save and start**.
 
 The Windows installer is not Authenticode-signed, so Windows may show an unknown publisher warning. If you prefer manual installation, use the ZIP below.
@@ -137,14 +155,14 @@ To remove the plugin later, use Windows **Installed apps**.
 
 1. Install [Millennium](https://steambrew.app/).
 2. Close Steam completely (right-click the tray icon, then **Exit**).
-3. Download **Steam-Currency-Converter-1.1.1.zip** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and extract it.
+3. Download **Steam-Currency-Converter-1.2.0.zip** from the [latest release](https://github.com/Ramix31/steam-currency-converter/releases/latest) and extract it.
 4. Copy the `steam-currency-converter` folder into `Steam/millennium/plugins`, so that you get `plugins/steam-currency-converter/plugin.json`.
 5. Start Steam and enable **Steam Currency Converter** in Millennium's plugin settings.
 6. Open the Store, pick your display currency and press **Save and start**.
 
 </details>
 
-To change settings later, click the currency button at the bottom right of the Store.
+To change settings later, click the currency button at the bottom left of the Store.
 
 ## 🛠️ Reporting a problem
 
@@ -156,7 +174,7 @@ Still stuck? [Open an issue](https://github.com/Ramix31/steam-currency-converter
 
 ## 🔒 Privacy
 
-Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Currency detection and price comparison use Steam's own store API. Requests for a specific country omit cookies. If the store country is unknown, the current price request may use your Steam session. Cart comparison and the wishlist budget send item IDs to Steam only. Exchange-rate providers receive no account or cart data. Update checks download a public file from GitHub and can be set to manual only. Full details are in [PRIVACY.md](PRIVACY.md).
+Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Currency detection and price comparison use Steam's own store API. Requests for a specific country omit cookies. If the store country is unknown, the current price request may use your Steam session. Cart comparison, the wishlist box and price alerts send item IDs to Steam only. Spending is off by default; when on, it reads your Steam purchase history and adds it up on your PC. Price history and price targets are also stored on your PC only. Exchange-rate providers receive no account or cart data. Update checks download a public file from GitHub and can be set to manual only. Full details are in [PRIVACY.md](PRIVACY.md).
 
 ## ☕ Support
 
@@ -184,8 +202,13 @@ The plugin is free and always will be. If it saved you some maths (or some money
 ### المميزات
 - دعم 44 عملة.
 - قارن سعر اللعبة في 5 مناطق كحد أقصى من أصل 39، وشوف إذا كان متجرك هو الأرخص.
-- مقارنة إجمالي العربة كاملة بين المناطق.
-- ميزانية قائمة الأمنيات: مجموع الألعاب المخفّضة وكم توفّر.
+- سجل للأسعار اللي شفتها في صفحة كل لعبة.
+- تنبيه إذا وصلت اللعبة للسعر اللي تبيه.
+- مرر الماوس على أي لعبة وشوف سعرها في مناطقك.
+- أفضل سلة من قائمة أمنياتك حسب ميزانيتك.
+- صرفك في آخر 30 يوم مع حد شهري، وما يشتغل إلا إذا فعّلته.
+- العد التنازلي لتخفيضات ستيم الكبرى.
+- مقارنة إجمالي العربة بين المناطق، وتنبيه إذا رصيد محفظتك ما يكفي أو تعدّيت حدك.
 - مشاركة المقارنة كصورة جاهزة.
 - تتعرف على عملة المتجر تلقائيا.
 - تشتغل في صفحات الألعاب والعربة وقائمة الأمنيات والبحث والتخفيضات.
@@ -193,24 +216,17 @@ The plugin is free and always will be. If it saved you some maths (or some money
 - الواجهة بالعربي والإنجليزي.
 - التحديث من داخل ستيم: يطلع سهم `↑` على زر العملة، تفتحه وتضغط **تحديث الآن** وتعيد تشغيل ستيم. وتقدر تخليه تلقائي.
 - ما تحوّل الأسعار المشطوبة.
-- ما تشتغل في صفحات الدخول والحساب والدفع، وما تغير السعر اللي تدفعه.
+- ما تشتغل في صفحات الدخول والحساب والدفع، وما تغير السعر اللي تدفعه. وإذا فعّلت حساب الصرف، تقرأ سجل مشترياتك وتحسبه على جهازك.
 
 ### كيف تقارن الأسعار بين المناطق؟
 
-اختر منطقة أساسية، ثم أضف حتى 4 مناطق من **مناطق إضافية**. في صفحة اللعبة بتشوف علم كل دولة وسعرها، مرتبة من الأرخص للأغلى. علامة **الأرخص** تشمل سعر متجرك، فإذا كان سعرك الأقل تظهر بجانبه.
+اختر منطقة أساسية، ثم أضف حتى 4 مناطق ثانية من الإعدادات. في صفحة اللعبة بتشوف سعرك وآخر سعر شفته وأرخص منطقة، واضغط **قارن المناطق** عشان تشوفها كلها مرتبة من الأرخص للأغلى.
 
-![مقارنة خمس مناطق بالدولار](docs/multi-region.png)
-
-### المقارنة مع منطقة واحدة
-في صفحة أي لعبة يطلع مربع فيه سعرها الرسمي في المنطقة اللي تختارها، وسعرك، والسعرين بالعملتين، ومعه أرخص أو أغلى بكم بالمية.
+![مقارنة خمس مناطق بالدولار](docs/game.png)
 
 وتقدر تخلي الرقم اللي جنب كل سعر هو سعر المنطقة الثانية، حتى في صفحة البحث والتخفيضات.
 
 ![سعر المنطقة جنب كل لعبة](docs/compare-search.png)
-
-من الإعدادات تختار المنطقة ووش يطلع جنب السعر:
-
-![نافذة الإعدادات](docs/settings.png)
 
 المقارنة للمعلومة بس، وتغيير منطقة حسابك عشان الأسعار مخالف لشروط ستيم.
 
