@@ -21,8 +21,6 @@
 
 <br><br>
 
-<sub>Formerly Steam Currency Converter.</sub>
-
 [English](#english) · [العربية](#arabic)
 
 </div>
@@ -196,7 +194,7 @@ The plugin is free and always will be. If it saved you some maths (or some money
 
 ## 🇸🇦 بالعربي
 
-**Farq (فرق)** إضافة لـ Millennium، واسمها السابق Steam Currency Converter، تعرض سعر كل لعبة في متجر ستيم بعملتك، جنب السعر الأصلي مباشرة.
+**Farq (فرق)** إضافة لـ Millennium تعرض سعر كل لعبة في متجر ستيم بعملتك، جنب السعر الأصلي مباشرة.
 
 ![الأسعار المحوّلة في متجر ستيم](docs/store.png)
 
