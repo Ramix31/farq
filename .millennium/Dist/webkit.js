@@ -227,7 +227,7 @@ const watchMode=setting('watch',tl('سجل السعر في صفحة اللعبة
 const alertMode=setting('alerts',tl('تنبيه السعر في صفحة اللعبة','Price alert on game pages','Alerta de precio en el juego','游戏页降价提醒'),{on:tl('تشغيل','On','Activado','开启'),off:tx('إيقاف','Off')},'on');
 const resetButton=item('button',tx('استعادة الإعدادات الافتراضية','Reset settings'),options);
 resetButton.type='button';resetButton.id='scc-reset';
-resetButton.onclick=()=>{familyToggle.checked=true;try{localStorage.removeItem('farq-family-off')}catch{}
+resetButton.onclick=()=>{familyToggle.checked=true;try{localStorage.removeItem('farq-family-off');}catch{}
  try{for(const k of [key,'scc-prefs-v1','scc-setup-v1','scc-cache-v1','scc-update-mode',spendKey,'scc-basket-v1','scc-fold-v1'])localStorage.removeItem(k)}catch{}
  wipeSpend();hideBudget();dropWatch();dropBasket();
  stopPreview();previewPrices.clear();regionCache.clear();cacheEpoch++;
@@ -259,7 +259,7 @@ const credit=item('a','');
 function creditFor(p){const cdn=p==='cdn';credit.textContent=cdn?'Rates by fawazahmed0/exchange-api':'Rates by ExchangeRate-API';credit.href=cdn?'https://github.com/fawazahmed0/exchange-api':'https://www.exchangerate-api.com/'}
 creditFor('');credit.target='_blank';credit.rel='noopener noreferrer';
 const updates=item('details','');
-const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.3.1',updates);
+const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.3.2',updates);
 const policy=item('select','',updates);
 policy.setAttribute('aria-label',tx('طريقة التحديث','Update mode'));
 for(const [v,a,b] of [['notify','تنبيه فقط','Notify only'],['auto','تثبيت تلقائي','Automatic updates'],['manual','فحص يدوي فقط','Manual only']])policy.add(new Option(tx(a,b),v));
@@ -452,6 +452,7 @@ function inspect(e){
  try{mark(e)}catch{if(marked.delete(e))e.removeAttribute(attr)}
 }
 function mark(e){
+ if(e.closest(ours))return;
  let value=null;
  for(const n of e.childNodes)if(n.nodeType===3){
    const v=parsePrice(n.data);
@@ -622,8 +623,16 @@ function placePreview(){
    if(x+w>innerWidth-8&&r.left-w-8>=6)x=r.left-w-8;
   }
  }
- preview.style.left=Math.max(6,Math.min(innerWidth-w-8,x))+'px';
- preview.style.top=Math.max(6,Math.min(innerHeight-h-8,y))+'px';
+ x=Math.max(6,Math.min(innerWidth-w-8,x));y=Math.max(6,Math.min(innerHeight-h-8,y));
+ // Leave the family tip readable when both are open.
+ const t=document.getElementById('farq-family-tip')?.getBoundingClientRect();
+ if(t&&x<t.right&&t.left<x+w&&y<t.bottom&&t.top<y+h){
+  if(t.top-h-8>=6)y=t.top-h-8;
+  else if(t.right+8+w<=innerWidth-8)x=t.right+8;
+  else if(t.left-w-8>=6)x=t.left-w-8;
+  else y=Math.min(innerHeight-h-8,t.bottom+8);
+ }
+ preview.style.left=x+'px';preview.style.top=y+'px';
 }
 document.addEventListener('mouseover',event=>{
  beginPreview(event.target.closest?.(previewSelector));
@@ -1944,8 +1953,8 @@ familyToggle.onchange=()=>{
 const familyNodes=new Map(),familyCache=new Map();
 let familyAccount='',familyBusy=false,familyNext=0,familyEpoch=0,familyCartKey='',familyCartIds=[],familyCartRetry=0;
 const familyWarning=document.createElement('div');familyWarning.id='farq-family-cart';
-const familyTip=document.createElement('div');familyTip.id='farq-family-tip';
-style.textContent+='#scc-panel #farq-family-toggle{width:17px;height:17px;accent-color:#8cb8da}.farq-family-host{position:relative!important}.farq-family-tag{display:inline-flex!important;align-items:center;gap:6px;vertical-align:middle;margin-inline:10px 2px;padding:0 9px;height:22px;background:linear-gradient(100deg,#39c4ff 0%,#2c82f8 43%,#153ac0 100%);color:#fff!important;border:0;border-radius:2px;box-shadow:0 2px 5px rgba(0,0,0,.55);font:700 11px/22px "Motiva Sans","Segoe UI",Arial,sans-serif!important;letter-spacing:0.03em;text-shadow:0 1px 1px rgba(0,0,0,.35);-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;white-space:nowrap;text-transform:none;cursor:help;box-sizing:border-box;z-index:6}.farq-family-tag:after{content:attr(data-caption)}.farq-family-tag svg{width:14px;height:14px;flex:none;shape-rendering:geometricPrecision}.farq-family-tag.farq-family-tile{position:absolute!important;inset:auto!important;left:-4px!important;top:16px!important;margin:0!important;min-width:0;max-width:calc(100% + 4px);gap:5px;padding:0 7px;height:20px;border:0;border-radius:0;background:linear-gradient(100deg,#39c4ff 0%,#2c82f8 43%,#153ac0 100%);color:#fff!important;box-shadow:0 2px 4px rgba(0,0,0,.65);font:700 10.5px/20px "Motiva Sans","Segoe UI",Arial,sans-serif!important;letter-spacing:0.02em;text-shadow:0 1px 1px rgba(0,0,0,.35);-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;direction:ltr;overflow:hidden;text-overflow:ellipsis}.farq-family-tile:after{display:inline!important}.farq-family-tag.farq-family-tile svg{width:13px;height:13px;flex:none;shape-rendering:geometricPrecision}.farq-family-tag.farq-family-tile.farq-compact{top:3px!important;left:0!important;height:15px;padding:0 5px;gap:3.5px;max-width:118px;font:700 8.5px/15px "Motiva Sans","Segoe UI",Arial,sans-serif!important;letter-spacing:0.01em}.farq-family-tag.farq-family-tile.farq-compact svg{width:10px;height:10px}.farq-family-tag.farq-family-tile.farq-inside{left:0!important;max-width:100%}.farq-family-tile.farq-lower{top:37px!important}#farq-family-tip,#farq-family-cart{font:600 13px/1.55 "Motiva Sans","Segoe UI",Arial,sans-serif;color:#eef7ff;background:linear-gradient(100deg,rgba(44,130,248,.22),rgba(21,58,192,.16));border:1px solid rgba(57,196,255,.38);border-radius:3px;padding:9px 13px;box-shadow:0 3px 10px rgba(0,0,0,.45);-webkit-font-smoothing:antialiased;white-space:pre-line;overflow-wrap:anywhere}#farq-family-tip{position:fixed;pointer-events:none;max-width:min(310px,85vw);z-index:2147483647;background:#102033}#farq-family-cart{margin:10px 0;border-inline-start:4px solid #39c4ff}#scc-cart .scc-c-foot>#farq-family-cart{padding:7px 12px!important}';
+const familyTip=document.createElement('div');familyTip.id='farq-family-tip';familyTip.popover='manual';
+style.textContent+='#scc-panel #farq-family-toggle{width:17px;height:17px;accent-color:#8cb8da}.farq-family-host{position:relative!important}.farq-family-tag{display:inline-flex!important;align-items:center;gap:6px;vertical-align:middle;margin-inline:10px 2px;padding:0 9px;height:22px;background:linear-gradient(100deg,#39c4ff 0%,#2c82f8 43%,#153ac0 100%);color:#fff!important;border:0;border-radius:2px;box-shadow:0 2px 5px rgba(0,0,0,.55);font:700 11px/22px "Motiva Sans","Segoe UI",Arial,sans-serif!important;letter-spacing:0.03em;text-shadow:0 1px 1px rgba(0,0,0,.35);-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;white-space:nowrap;text-transform:none;cursor:help;box-sizing:border-box;z-index:6}.farq-family-tag:after{content:attr(data-caption)}.farq-family-tag svg{width:14px;height:14px;flex:none;shape-rendering:geometricPrecision}.farq-family-tag.farq-family-tile{position:absolute!important;inset:auto!important;left:-4px!important;top:16px!important;margin:0!important;min-width:0;max-width:calc(100% + 4px);gap:5px;padding:0 7px;height:20px;border:0;border-radius:0;background:linear-gradient(100deg,#39c4ff 0%,#2c82f8 43%,#153ac0 100%);color:#fff!important;box-shadow:0 2px 4px rgba(0,0,0,.65);font:700 10.5px/20px "Motiva Sans","Segoe UI",Arial,sans-serif!important;letter-spacing:0.02em;text-shadow:0 1px 1px rgba(0,0,0,.35);-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;direction:ltr;overflow:hidden;text-overflow:ellipsis}.farq-family-tile:after{display:inline!important}.farq-family-tag.farq-family-tile svg{width:13px;height:13px;flex:none;shape-rendering:geometricPrecision}.farq-family-tag.farq-family-tile.farq-compact{top:3px!important;left:0!important;height:15px;padding:0 5px;gap:3.5px;max-width:118px;font:700 8.5px/15px "Motiva Sans","Segoe UI",Arial,sans-serif!important;letter-spacing:0.01em}.farq-family-tag.farq-family-tile.farq-compact svg{width:10px;height:10px}.farq-family-tag.farq-family-tile.farq-inside{left:0!important;max-width:100%}.farq-family-tile.farq-lower{top:37px!important}#farq-family-tip,#farq-family-cart{font:600 13px/1.55 "Motiva Sans","Segoe UI",Arial,sans-serif;color:#eef7ff;background:linear-gradient(100deg,rgba(44,130,248,.22),rgba(21,58,192,.16));border:1px solid rgba(57,196,255,.38);border-radius:3px;padding:9px 13px;box-shadow:0 3px 10px rgba(0,0,0,.45);-webkit-font-smoothing:antialiased;white-space:pre-line;overflow-wrap:anywhere}#farq-family-tip{position:fixed;inset:auto;margin:0;overflow:visible;pointer-events:none;max-width:min(310px,85vw);z-index:2147483647;background:#102033}#farq-family-cart{margin:10px 0;border-inline-start:4px solid #39c4ff}#scc-cart .scc-c-foot>#farq-family-cart{padding:7px 12px!important}';
 function familyUser(){
  try{
   const sid=steamId();
@@ -1988,10 +1997,12 @@ function markFamily(host,id,info,tile){
   svg.append(path);node.append(svg);
   if(tile&&getComputedStyle(host).position==='static')host.classList.add('farq-family-host');
   node.onmouseenter=()=>{
-   familyTip.textContent=node.getAttribute('aria-label');familyTip.dir=ar?'rtl':'ltr';document.body.append(familyTip);
+   familyTip.textContent=node.getAttribute('aria-label');familyTip.dir=ar?'rtl':'ltr';document.body.append(familyTip);familyTip.showPopover?.();
    const r=node.getBoundingClientRect();
-   familyTip.style.left=Math.max(6,Math.min(r.left,innerWidth-familyTip.offsetWidth-8))+'px';
-   familyTip.style.top=(r.top>familyTip.offsetHeight+10?r.top-familyTip.offsetHeight-6:r.bottom+6)+'px';
+   const w=familyTip.offsetWidth,h=familyTip.offsetHeight,x=Math.max(6,Math.min(r.left,innerWidth-w-8)),p=preview.isConnected&&preview.getBoundingClientRect();
+   const free=y=>y>=4&&y+h<=innerHeight-4&&!(p&&x<p.right&&p.left<x+w&&y<p.bottom&&p.top<y+h);
+   familyTip.style.left=x+'px';
+   familyTip.style.top=([r.top-h-6,r.bottom+6,p&&p.top-h-6,p&&p.bottom+6].find(y=>y!==false&&free(y))??r.bottom+6)+'px';
   };
   node.onmouseleave=()=>detach(familyTip);
   host.append(node);familyNodes.set(host,node);
@@ -2090,6 +2101,7 @@ async function familySync(){
   }else detach(familyWarning);
  }finally{familyBusy=false}
 }
+
 
 
 function boot(){

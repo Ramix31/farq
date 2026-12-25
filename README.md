@@ -149,7 +149,7 @@ The plugin does not run on login, account details, purchase history and checkout
 ## 📥 Install
 
 1. Install [Millennium](https://steambrew.app/).
-2. Download **Farq-Setup-1.3.1.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
+2. Download **Farq-Setup-1.3.2.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
 3. Open the Store, pick your display currency and press **Save and start**.
 
 The Windows installer is not Authenticode-signed, so Windows may show an unknown publisher warning. If you prefer manual installation, use the ZIP below.
@@ -161,7 +161,7 @@ To remove the plugin later, use Windows **Installed apps**.
 
 1. Install [Millennium](https://steambrew.app/).
 2. Close Steam completely (right-click the tray icon, then **Exit**).
-3. Download **Farq-1.3.1.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
+3. Download **Farq-1.3.2.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
 4. Copy the `steam-currency-converter` folder into `Steam/millennium/plugins`, so that you get `plugins/steam-currency-converter/plugin.json`.
 5. Start Steam and enable **Farq** in Millennium's plugin settings.
 6. Open the Store, pick your display currency and press **Save and start**.
