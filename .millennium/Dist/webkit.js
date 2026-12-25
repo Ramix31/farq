@@ -271,8 +271,7 @@ const report=item('p','',updates);
 const checkNow=item('button',tx('فحص التحديثات','Check for updates'),updates);
 const updateNow=item('button',tx('تحديث الآن','Update now'),updates);
 const restartNow=item('button',tl('إعادة تشغيل ستيم','Restart Steam','Reiniciar Steam','重启 Steam'),updates);
-const restartStop=item('button',tl('إلغاء','Cancel','Cancelar','取消'),updates);
-checkNow.type=updateNow.type=restartNow.type=restartStop.type='button';updateNow.hidden=restartNow.hidden=restartStop.hidden=true;
+checkNow.type=updateNow.type=restartNow.type='button';updateNow.hidden=restartNow.hidden=true;
 let updateBusy=false,updateMark='';
 const messages={
  unsupported:tx('التحقق الآمن غير متاح. استخدم المثبّت.','Secure verification unavailable. Use Setup.'),
@@ -313,41 +312,24 @@ async function saveMode(next){
   if(seq===modeSequence){policy.value=storedMode;report.textContent=tx('تعذر قراءة أو حفظ طريقة التحديث','Could not read or save update mode')}
  }finally{if(seq===modeSequence)policy.disabled=false}
 }
-let restartTimer;
-function stopRestart(){
- clearInterval(restartTimer);restartStop.hidden=true;restartNow.hidden=false;checkNow.hidden=false;
- report.textContent=messages.installed;
-}
 async function restartSteam(){
- stopRestart();restartNow.disabled=true;
+ restartNow.disabled=true;report.textContent=messages.installed;
+ let wait=0;
  try{
   const {restart}=await backendCall('RestartSteam');
   if(restart==='busy')report.textContent=tl('فيه لعبة شغالة. اقفلها ثم أعد تشغيل ستيم.','A game is running. Close it, then restart Steam.','Hay un juego abierto. Ciérralo y reinicia Steam.','有游戏正在运行，请关闭后再重启 Steam。');
-  else if(restart==='ok')report.textContent=tl('جاري إعادة تشغيل ستيم…','Restarting Steam…','Reiniciando Steam…','正在重启 Steam…');
+  else if(restart==='ok'){wait=20000;report.textContent=tl('جاري إعادة تشغيل ستيم…','Restarting Steam…','Reiniciando Steam…','正在重启 Steam…')}
  }catch{}
- finally{restartNow.disabled=false}
-}
-function countRestart(left){
- clearInterval(restartTimer);
- showPanel(true);openUpdates();
- restartNow.hidden=restartStop.hidden=false;checkNow.hidden=true;
- const tick=()=>{
-  if(panel.hidden)return stopRestart();
-  if(left<1)return restartSteam();
-  report.textContent=tl('تم التثبيت. يعاد تشغيل ستيم خلال '+left+' ث','Installed. Steam restarts in '+left+'s','Instalado. Steam se reinicia en '+left+' s','已安装。Steam 将在 '+left+' 秒后重启');
-  left--;
- };
- tick();restartTimer=setInterval(tick,1000);
+ finally{setTimeout(()=>{restartNow.disabled=false},wait)}
 }
 restartNow.onclick=e=>{if(e.isTrusted)restartSteam()};
-restartStop.onclick=stopRestart;
 async function updater(method){
  if(updateBusy)return;
  updateBusy=checkNow.disabled=updateNow.disabled=true;
  report.textContent=tx('جارٍ التنفيذ…','Working…');
  try{
-  let value=await backendCall(method),fresh=method==='InstallUpdate';
-  if(value.state==='available'&&storedMode==='auto'){value=await backendCall('AutoInstall');fresh=true}
+  let value=await backendCall(method);
+  if(value.state==='available'&&storedMode==='auto')value=await backendCall('AutoInstall');
   if(!Object.hasOwn(messages,value.state))throw Error();
   report.textContent=messages[value.state]+(value.updateVersion?' · \u2066'+value.updateVersion+(value.beta?' Beta '+value.beta:'')+'\u2069':'');
   updateNow.hidden=!['available','failed'].includes(value.state);
@@ -355,8 +337,6 @@ async function updater(method){
   if(updateMark)updates.open=true;
   restartNow.hidden=value.state!=='installed';
   status();
-  // Only right after installing, and never while someone is paying.
-  if(fresh&&value.state==='installed'&&!/^\/cart(?:\/|$)/.test(location.pathname))countRestart(method==='InstallUpdate'?5:15);
  }catch{report.textContent=messages.offline}
  finally{updateBusy=checkNow.disabled=updateNow.disabled=false}
 }
