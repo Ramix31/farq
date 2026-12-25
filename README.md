@@ -109,7 +109,7 @@ The badge next to a price can show the compare-region price instead of the conve
 <sub>Comparison is for information only. Buying from another region needs an account and payment method from that region; changing your account region to get lower prices breaks Steam's rules.</sub>
 
 ### Updates inside Steam
-When a new version is out, a `↑` appears on the currency button. Open the panel and press **Update now** under **Updates**, then restart Steam. You can also switch to automatic updates or manual checks only. Every update is digitally signed, and the plugin refuses any file whose signature does not match.
+When a new version is out, a `↑` appears on the currency button. Open the panel and press **Update now** under **Updates**. Steam then restarts by itself after a short countdown you can cancel. It waits if a game is running. You can also switch to automatic updates or manual checks only. Every update is digitally signed, and the plugin refuses any file whose signature does not match.
 
 ### Make it yours
 Pick the color, font size, placement and rounding of converted prices. Hide them with one click, or reset everything.

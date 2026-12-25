@@ -1,4 +1,16 @@
 (()=>{if(window.MILLENNIUM_BACKEND_IPC)window.MILLENNIUM_BACKEND_IPC.postMessage(1,{pluginName:"steam-currency-converter"})})();
+;(()=>{
+ if(location.hostname!=='steamloopback.host')return;
+ // Called by the backend after an update. Never while a game is running.
+ ((window.PLUGIN_LIST||={})['steam-currency-converter']||={}).RestartSteam=()=>{
+  try{
+   if(window.SteamUIStore.RunningApps.length!==0)return 'busy';
+   if(typeof window.SteamClient.User.StartRestart!=='function')return 'failed';
+   setTimeout(()=>window.SteamClient.User.StartRestart(false),500);
+   return 'ok';
+  }catch{return 'failed'}
+ };
+})();
 
 ;(function(){
  if(location.hostname!=='steamloopback.host'||window.__farqLibrary)return;

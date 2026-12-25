@@ -95,7 +95,7 @@ local function authenticated(body)
  return json.decode(envelope.payload)
 end
 
-local BUILD=17
+local BUILD=19
 local files={".millennium/Dist/index.js",".millennium/Dist/webkit.js","backend/main.lua","plugin.json"}
 local root=M.steam_path().."/millennium/plugins/steam-currency-converter/"
 local fs=require("fs")
@@ -317,6 +317,11 @@ end
 function PollUpdates()if mode()=="manual" then return result() end;return check(false)end
 function CheckUpdates()return check(true)end
 function InstallUpdate()return applyUpdate()end
+function RestartSteam()
+ if state~="installed" then return json.encode({restart="failed"}) end
+ local ok,answer=pcall(function()return M.call_frontend_method("RestartSteam")end)
+ return json.encode({restart=ok and (answer=="ok" or answer=="busy") and answer or "failed"})
+end
 -- Only keep the active library in memory. Return matches for the requested store tiles.
 local library,activeAccount,seen={},'',0
 local function arg(v)
@@ -349,5 +354,5 @@ function FamilyMatches(payload)
 end
 
 
-return {FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,BetaOn=BetaOn,BetaOff=BetaOff,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,on_load=function() log:info("Farq 1.3.2 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
+return {FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,BetaOn=BetaOn,BetaOff=BetaOff,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,RestartSteam=RestartSteam,on_load=function() log:info("Farq 1.3.2 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
 on_unload=function()end,on_frontend_loaded=function()end,GetRates=GetRates}
