@@ -423,8 +423,13 @@ function rescan(){
 }
 
 function clear(){
- for(const e of marked){for(const a of [attr,'data-scc-only','data-scc-cut'])e.removeAttribute(a);e.style.removeProperty('--scc-size')}
- marked.clear();pending.clear();
+ for(const e of marked)unmark(e);
+ pending.clear();
+}
+function unmark(e){
+ if(!marked.delete(e))return;
+ for(const a of [attr,'data-scc-only','data-scc-cut'])e.removeAttribute(a);
+ e.style.removeProperty('--scc-size');
 }
 // Replacing keeps Steam's text in the page and only hides it. Pages where money is paid always keep Steam's own price.
 const replacing=()=>pos.value==='replace'&&badgeMode.value==='convert'&&!/^\/(?:cart|steamaccount|digitalgiftcards)(?:\/|$)/i.test(location.pathname);
@@ -461,7 +466,7 @@ function eligible(e){
 function inspect(e){
  if(!e||e===button)return;
  // A wrong number is worse than none.
- try{mark(e)}catch{if(marked.delete(e))e.removeAttribute(attr)}
+ try{mark(e)}catch{unmark(e)}
 }
 function mark(e){
  if(e.closest(ours))return;
@@ -481,12 +486,12 @@ function mark(e){
  // The struck price from before a discount only changes together with the new one.
  const swap=value&&!same&&replacing(),old=!!swap&&!e.closest(ours)&&cut(e);
  if(value===null||same&&badgeMode.value!=='region'||!(old?replace(e):eligible(e))){
-   if(marked.delete(e))e.removeAttribute(attr);
+   unmark(e);
    return;
  }
  const amount=same?value.n:value.n*fx.rates[target]/fx.rates[value.code];
  const rb=regionBadge(e,value);
- if(same&&!rb){if(marked.delete(e))e.removeAttribute(attr);return}
+ if(same&&!rb){unmark(e);return}
  if(swap&&!old)replace(e);
  const label=rb||(old?'':'≈ ')+money(amount,target);
  if(e.getAttribute(attr)!==label)e.setAttribute(attr,label);
@@ -778,6 +783,9 @@ function syncTrial(){
 }
 
 
+const dropRegion=()=>{detach(regionBox);regionBox=null;regionKey='';regionDone=false};
+const dropCart=()=>{detach(cartBox);cartBox=null;cartKey=''};
+const dropWish=()=>{detach(wishBox);wishBox=null;wishKey=''};
 function sync(){
  const show=allowed();
  if(active!==show){
@@ -793,7 +801,7 @@ function sync(){
  guard('limit',cartLimit,()=>detach(limitBox));
  guard('alerts',showAlerts,()=>detach(alertBox));
  renderBudget();
- if(!show||!enabled||setup)return;
+ if(!show||!enabled||setup){dropRegion();dropCart();dropWish();return}
  if(valid()&&source==='auto'){
    const code=metadata();
    if(code&&code!==detected||!code&&!detected&&ambiguous&&infer())rescan();
@@ -802,9 +810,9 @@ function sync(){
  status();
  if(Date.now()>=next)refresh();
  if(valid()&&(source==='auto'?!detected&&ambiguous:!marked.size&&!metadata()))lookupStore();
- guard('region',compare,()=>{detach(regionBox);regionBox=null;regionKey='';regionDone=false});
- guard('cart',cartCompare,()=>{detach(cartBox);cartBox=null;cartKey=''});
- guard('wishlist',wishlistBudget,()=>{detach(wishBox);wishBox=null;wishKey=''});
+ guard('region',compare,dropRegion);
+ guard('cart',cartCompare,dropCart);
+ guard('wishlist',wishlistBudget,dropWish);
  guard('targets',checkTargets,()=>{});
 }
 
@@ -836,7 +844,7 @@ function renderExtraRegions(){
   chip.onclick=()=>{extraRegions=extraRegions.filter(x=>x!==c);renderExtraRegions();apply()};
  }
  extraSelect.replaceChildren();
- const ph=new Option(tx('+ إضافة منطقة (حتى 5)','+ Add region (up to 5 total)'),'');
+ const ph=new Option('+ '+tx('إضافة منطقة (حتى 5)','Add region (up to 5 total)'),'');
  ph.disabled=true;ph.selected=true;extraSelect.add(ph);
  const used=new Set([region.value,...extraRegions]);
  for(const c of regionCodes.slice().sort((a,b)=>regionName(a).localeCompare(regionName(b),lang))){
@@ -2105,7 +2113,7 @@ async function familySync(){
     raw=await Promise.race([Millennium.callServerMethod('steam-currency-converter','FamilyMatches',{payload}),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),4000)})]);
    }catch{}finally{clearTimeout(timer)}
    if(epoch!==familyEpoch||account!==familyUser())return;
-   const reply=typeof raw==='string'?JSON.parse(raw):raw;
+   let reply;try{reply=typeof raw==='string'?JSON.parse(raw):raw}catch{}
    if(!reply?.ready){clearFamily();familyAccount=account;familyNext=Date.now()+3000;return}
    for(const id of needed)familyCache.set(id,{info:reply.matches?.[id]||null,until:now+30000});
    if(familyCache.size>1500)for(const id of familyCache.keys()){if(familyCache.size<=1000)break;if(!ids.includes(id))familyCache.delete(id)}

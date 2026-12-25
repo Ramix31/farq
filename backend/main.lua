@@ -95,7 +95,7 @@ local function authenticated(body)
  return json.decode(envelope.payload)
 end
 
-local BUILD=25
+local BUILD=27
 local files={".millennium/Dist/index.js",".millennium/Dist/webkit.js","backend/main.lua","plugin.json"}
 local root=M.steam_path().."/millennium/plugins/steam-currency-converter/"
 local fs=require("fs")
@@ -278,7 +278,7 @@ local function fetch(url,beta)
  return ok and pkg or nil,received
 end
 local function check(force)
- if not supported or state=="restored" or state=="recovery" or installed or os.time()-last<(force and 30 or 21600) then return result() end
+ if not supported or state=="restored" or state=="recovery" or installed or os.time()-last<(force and 30 or state=="offline" and 300 or 21600) then return result() end
  last=os.time()
  local pkg,received=fetch("https://raw.githubusercontent.com/Ramix31/steam-currency-converter/main/updates-v2.json",false)
  if betaOn() then

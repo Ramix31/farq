@@ -34,9 +34,10 @@
  }
  async function sendSnapshot(accountId,games,names){
   const merged=games.slice();
-  const seen=new Set(games.map(g=>g[0]));
-  for(const [dlcId,entry] of dlcMap){
-   if(!seen.has(dlcId)){seen.add(dlcId);merged.push(entry)}
+  const gameOwner=new Map(games.map(g=>[g[0],g[1]]));
+  for(const [dlcId,[parentId,name]] of dlcMap){
+   const ownerIdx=gameOwner.get(parentId);
+   if(ownerIdx&&!gameOwner.has(dlcId))merged.push([dlcId,ownerIdx,0,name]);
   }
   const payload=JSON.stringify({account:String(accountId),games:merged,names});
   await Millennium.callServerMethod('steam-currency-converter','FamilySnapshot',{payload});
@@ -52,9 +53,9 @@
    const batch=games.slice(i,i+12);
    const results=await Promise.all(batch.map(g=>collectDlc(g[0])));
    for(let j=0;j<batch.length;j++){
-    const ownerIdx=batch[j][1];
+    const parentId=batch[j][0];
     for(const d of results[j]){
-     if(!dlcMap.has(d.id)){dlcMap.set(d.id,[d.id,ownerIdx,0,d.name]);updated++}
+     if(!dlcMap.has(d.id)){dlcMap.set(d.id,[parentId,d.name]);updated++}
     }
    }
    if(updated&&(i%96===0||i+12>=games.length)){
