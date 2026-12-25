@@ -232,7 +232,7 @@ resetButton.onclick=()=>{familyToggle.checked=true;try{localStorage.removeItem('
  wipeSpend();hideBudget();dropWatch();dropBasket();
  stopPreview();previewPrices.clear();regionCache.clear();cacheEpoch++;
  try{sessionStorage.removeItem('scc-preview-prices');sessionStorage.removeItem('scc-preview-times')}catch{}
- saveMode('notify');
+ saveMode('notify');if(betaToggle.checked)saveBeta(false);
  setup=true;enabled=true;source='auto';target='';from.value='auto';
  if(!to.querySelector('option[value=""]')){
   const o=new Option(tx('اختر العملة','Choose a currency'),'');o.disabled=true;to.add(o,0)
@@ -264,6 +264,9 @@ const policy=item('select','',updates);
 policy.setAttribute('aria-label',tx('طريقة التحديث','Update mode'));
 for(const [v,a,b] of [['notify','تنبيه فقط','Notify only'],['auto','تثبيت تلقائي','Automatic updates'],['manual','فحص يدوي فقط','Manual only']])policy.add(new Option(tx(a,b),v));
 policy.disabled=true;
+const betaLabel=item('label',tl('تحديثات بيتا','Beta updates','Actualizaciones beta','测试版更新'),updates);
+const betaToggle=item('input','',betaLabel);betaToggle.type='checkbox';betaToggle.id='scc-beta';betaToggle.style.cssText='width:17px;height:17px;margin:0;accent-color:#8cb8da';
+betaLabel.hidden=true;
 const report=item('p','',updates);
 const checkNow=item('button',tx('فحص التحديثات','Check for updates'),updates);
 const updateNow=item('button',tx('تحديث الآن','Update now'),updates);
@@ -286,6 +289,7 @@ async function backendCall(name){
  const r=await MILLENNIUM_API.callable((m,args)=>Millennium.callServerMethod('steam-currency-converter',m,args),name)();
  return typeof r==='string'?JSON.parse(r.trim().startsWith('{')?r:atob(r)):r;
 }
+let openUpdates=()=>{updates.open=true};
 let storedMode='notify',modeSequence=0;
 async function saveMode(next){
  const seq=++modeSequence;
@@ -301,6 +305,7 @@ async function saveMode(next){
   }
   try{localStorage.removeItem('scc-update-mode')}catch{}
   storedMode=policy.value=result.mode;
+  betaToggle.checked=result.beta===true;if(betaToggle.checked)betaLabel.hidden=false;
   if(next&&storedMode!=='manual')updater('CheckUpdates');
  }catch{
   if(seq===modeSequence){policy.value=storedMode;report.textContent=tx('تعذر قراءة أو حفظ طريقة التحديث','Could not read or save update mode')}
@@ -314,7 +319,7 @@ async function updater(method){
   let value=await backendCall(method);
   if(value.state==='available'&&storedMode==='auto')value=await backendCall('AutoInstall');
   if(!Object.hasOwn(messages,value.state))throw Error();
-  report.textContent=messages[value.state]+(value.updateVersion?' · '+value.updateVersion:'');
+  report.textContent=messages[value.state]+(value.updateVersion?' · \u2066'+value.updateVersion+(value.beta?' Beta '+value.beta:'')+'\u2069':'');
   updateNow.hidden=!['available','failed'].includes(value.state);
   updateMark=['blocked','recovery','restored','unsupported'].includes(value.state)?' ⚠':value.state==='installed'?' ↻':!updateNow.hidden?' ↑':'';
   if(updateMark)updates.open=true;
@@ -322,6 +327,24 @@ async function updater(method){
  }catch{report.textContent=messages.offline}
  finally{updateBusy=checkNow.disabled=updateNow.disabled=false}
 }
+async function saveBeta(on){
+ betaToggle.disabled=true;
+ try{
+  while(updateBusy)await new Promise(r=>setTimeout(r,100));
+  const result=await backendCall(on?'BetaOn':'BetaOff');
+  betaToggle.checked=result.beta===true;
+  if(!on)betaLabel.hidden=true;
+  await updater('CheckUpdates');
+ }catch{betaToggle.checked=!on;report.textContent=tx('تعذر قراءة أو حفظ طريقة التحديث','Could not read or save update mode')}
+ finally{betaToggle.disabled=false}
+}
+betaToggle.onchange=e=>{if(e.isTrusted)saveBeta(betaToggle.checked)};
+document.addEventListener('keydown',e=>{
+ if(!e.isTrusted||e.repeat||panel.hidden||setup||!e.ctrlKey||!e.altKey||e.shiftKey||e.code!=='KeyB')return;
+ e.preventDefault();
+ betaLabel.hidden=!betaLabel.hidden&&!betaToggle.checked;
+ if(!betaLabel.hidden)openUpdates();
+});
 policy.onchange=e=>{if(e.isTrusted)saveMode(policy.value);else policy.value=storedMode};
 checkNow.onclick=()=>updater('CheckUpdates');
 updateNow.onclick=e=>{if(e.isTrusted)updater('InstallUpdate')};
@@ -1831,6 +1854,7 @@ function mountCurrencyPanel(){
   hideBudget();if(i===1)renderBudget();
   panel.scrollTop=0;
  }
+ openUpdates=()=>open(3);
  options.querySelector('summary').hidden=true;
  titleUpdates.hidden=true;
  item('p',titleUpdates.textContent,updates);updates.prepend(updates.lastElementChild);

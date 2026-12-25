@@ -95,7 +95,7 @@ local function authenticated(body)
  return json.decode(envelope.payload)
 end
 
-local BUILD=13
+local BUILD=14
 local files={".millennium/Dist/index.js",".millennium/Dist/webkit.js","backend/main.lua","plugin.json"}
 local root=M.steam_path().."/millennium/plugins/steam-currency-converter/"
 local fs=require("fs")
@@ -185,14 +185,20 @@ local function mode()
  local ok,m=pcall(readMode)
  return ok and m or "manual"
 end
+local betaFile="beta.txt"
+local function betaOn()
+ local ok,on=pcall(function()return inside(betaFile) and read(root..betaFile)=="on" end)
+ return ok and on
+end
+local function modes()return json.encode({mode=mode(),beta=betaOn()})end
 local function setMode(value)
  store(policyFile..".tmp",value)
  assert(not fs.is_symlink(root..policyFile))
  assert(fs.rename(root..policyFile..".tmp",root..policyFile,true))
  assert(inside(policyFile) and readMode()==value)
- return json.encode({mode=value})
+ return modes()
 end
-function GetUpdateMode()return json.encode({mode=mode()})end
+function GetUpdateMode()return modes()end
 function NotifyUpdates()return setMode("notify")end
 function ManualUpdates()return setMode("manual")end
 function AutomaticUpdates()return setMode("auto")end
@@ -249,29 +255,39 @@ local function install(pkg)
  finish()
  return "failed"
 end
-local updateVersion
+local updateVersion,updateBeta
 local pending,installed,last,state=nil,nil,0,"idle"
 local recovered,hadJournal=pcall(recover)
 if not recovered then state="recovery" elseif hadJournal then state="restored" elseif not supported then state="unsupported" end
 local function result()
- return json.encode({state=state,updateVersion=updateVersion})
+ return json.encode({state=state,updateVersion=updateVersion,beta=updateBeta})
 end
-local function check(force)
- if not supported or state=="restored" or state=="recovery" or installed or os.time()-last<(force and 30 or 21600) then return result() end
- last=os.time()
+-- Beta packages carry a signed beta number, so neither feed can serve the other's package.
+local function fetch(url,beta)
  local received=false
  local ok,pkg=pcall(function()
-  local r=http.get("https://raw.githubusercontent.com/Ramix31/steam-currency-converter/main/updates-v2.json",{timeout=8})
+  local r=http.get(url,{timeout=8})
   received=r.status==200 or r.status_code==200
   assert(received and type(r.body)=="string")
   assert(#r.body<2400000)
   local x=authenticated(r.body)
   validate(x)
+  if beta then assert(type(x.beta)=="number" and x.beta>=1 and x.beta<1000 and x.beta%1==0) else assert(x.beta==nil) end
   return x
  end)
- pending=nil;updateVersion=nil
- if not ok then state=received and "rejected" or "offline"
- elseif pkg.build>BUILD then pending=pkg;updateVersion=json.decode(pkg.files["plugin.json"]).version;state="available"
+ return ok and pkg or nil,received
+end
+local function check(force)
+ if not supported or state=="restored" or state=="recovery" or installed or os.time()-last<(force and 30 or 21600) then return result() end
+ last=os.time()
+ local pkg,received=fetch("https://raw.githubusercontent.com/Ramix31/steam-currency-converter/main/updates-v2.json",false)
+ if betaOn() then
+  local trial=fetch("https://raw.githubusercontent.com/Ramix31/farq/beta/updates-beta.json",true)
+  if trial and trial.build>(pkg and pkg.build or BUILD) then pkg=trial end
+ end
+ pending=nil;updateVersion=nil;updateBeta=nil
+ if not pkg then state=received and "rejected" or "offline"
+ elseif pkg.build>BUILD then pending=pkg;updateVersion=json.decode(pkg.files["plugin.json"]).version;updateBeta=pkg.beta;state="available"
  else state="current" end
  return result()
 end
@@ -285,6 +301,15 @@ local function applyUpdate()
  return result()
 end
 
+local function setBeta(value)
+ store(betaFile,value)
+ assert(betaOn()==(value=="on"))
+ last=0
+ if state=="available" or state=="failed" then pending=nil;updateVersion=nil;updateBeta=nil;state="idle" end
+ return modes()
+end
+function BetaOn()return setBeta("on")end
+function BetaOff()return setBeta("off")end
 function AutoInstall()
  if mode()=="auto" then return applyUpdate() end
  return result()
@@ -323,5 +348,5 @@ function FamilyMatches(payload)
  return json.encode({ready=true,matches=matches})
 end
 
-return {FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,on_load=function() log:info("Farq 1.3.1 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
+return {FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,BetaOn=BetaOn,BetaOff=BetaOff,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,on_load=function() log:info("Farq 1.3.1 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
 on_unload=function()end,on_frontend_loaded=function()end,GetRates=GetRates}
