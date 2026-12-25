@@ -259,7 +259,7 @@ const credit=item('a','');
 function creditFor(p){const cdn=p==='cdn';credit.textContent=cdn?'Rates by fawazahmed0/exchange-api':'Rates by ExchangeRate-API';credit.href=cdn?'https://github.com/fawazahmed0/exchange-api':'https://www.exchangerate-api.com/'}
 creditFor('');credit.target='_blank';credit.rel='noopener noreferrer';
 const updates=item('details','');
-const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.3.0',updates);
+const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.3.1',updates);
 const policy=item('select','',updates);
 policy.setAttribute('aria-label',tx('طريقة التحديث','Update mode'));
 for(const [v,a,b] of [['notify','تنبيه فقط','Notify only'],['auto','تثبيت تلقائي','Automatic updates'],['manual','فحص يدوي فقط','Manual only']])policy.add(new Option(tx(a,b),v));
@@ -548,7 +548,9 @@ const previewSelector='a[href*="/app/"],[data-ds-appid],.search_result_row';
 let previewAnchor=null,previewTimer,previewKey='',previewCalls=[];
 const preview=document.createElement('div'),gap=document.createElement('div');
 preview.id='scc-preview';gap.id='scc-gap';
-preview.style.cssText='position:fixed;z-index:2147483646;pointer-events:none;padding:10px 14px;background:#152535;color:#eee;border:1px solid #5281a4;border-radius:6px;box-shadow:0 5px 18px #0008;font:14px/1.7 Arial;max-width:85vw';
+// Steam's game card is a popover, which sits above any z-index.
+preview.popover='manual';
+preview.style.cssText='position:fixed;inset:auto;margin:0;overflow:visible;z-index:2147483646;pointer-events:none;padding:10px 14px;background:#152535;color:#eee;border:1px solid #5281a4;border-radius:6px;box-shadow:0 5px 18px #0008;font:14px/1.7 Arial;max-width:85vw';
 gap.style.cssText='padding:9px 12px;margin:6px 0;background:#142434;color:#ffd38c;font:600 14px/1.5 Arial;border-radius:4px';
 let previewSerial=0,cacheEpoch=0;
 const previewPrices=new Map();
@@ -581,13 +583,24 @@ const previewObserver=new MutationObserver(()=>{
 });
 let previewId='';
 function stopPreview(){
- previewObserver.disconnect();previewId='';
+ previewObserver.disconnect();cardSize.disconnect();previewId='';
  previewSerial++;clearTimeout(previewTimer);previewAnchor=null;previewKey='';preview.parentNode?.removeChild(preview);
 }
+const cardSize=new ResizeObserver(()=>{if(previewAnchor&&preview.isConnected)placePreview()});
 function placePreview(){
- const r=previewAnchor.getBoundingClientRect();
- preview.style.left=Math.max(6,Math.min(innerWidth-preview.offsetWidth-8,r.left+10))+'px';
- preview.style.top=Math.max(6,r.bottom+8+preview.offsetHeight<innerHeight?r.bottom+8:r.top-preview.offsetHeight-8)+'px';
+ const card=previewAnchor.closest('[popover]')?.firstElementChild;
+ if(card)cardSize.observe(card);
+ const r=(card||previewAnchor).getBoundingClientRect(),w=preview.offsetWidth,h=preview.offsetHeight;
+ let x=r.left+10,y=r.bottom+8;
+ if(y+h>=innerHeight){
+  y=r.top-h-8;
+  if(card&&y<6){
+   y=r.top;x=r.right+8;
+   if(x+w>innerWidth-8&&r.left-w-8>=6)x=r.left-w-8;
+  }
+ }
+ preview.style.left=Math.max(6,Math.min(innerWidth-w-8,x))+'px';
+ preview.style.top=Math.max(6,Math.min(innerHeight-h-8,y))+'px';
 }
 document.addEventListener('mouseover',event=>{
  beginPreview(event.target.closest?.(previewSelector));
@@ -627,7 +640,7 @@ function beginPreview(a){
     regionFlag(r.cc,item('div',regionName(r.cc)+' · '+text,preview));
    }
    if(seconds)item('small',tx('حد الطلبات · إعادة المحاولة خلال '+seconds+' ث','Request limit · retrying in '+seconds+'s'),preview);
-   if(!preview.isConnected)document.body.append(preview);
+   if(!preview.isConnected){document.body.append(preview);preview.showPopover?.()}
    placePreview();
   }
   let seconds=0,near;
