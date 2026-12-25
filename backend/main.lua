@@ -21,7 +21,7 @@ local function fetch(backup,now)
  end
  assert(stamp and stamp<=now+3600 and stamp>now-259200)
  local rates,count={},0
- for code in string.gmatch("USD GBP EUR CHF RUB PLN BRL JPY NOK IDR MYR PHP SGD THB VND KRW TRY UAH MXN CAD AUD NZD CNY INR CLP PEN COP ZAR HKD TWD SAR AED SEK ARS BYN KZT KWD QAR CRC UYU CZK DKK HUF RON OMR","%u%u%u") do
+ for code in string.gmatch("USD GBP EUR CHF RUB PLN BRL JPY NOK IDR MYR PHP SGD THB VND KRW TRY UAH MXN CAD AUD NZD CNY INR CLP PEN COP ZAR HKD TWD SAR AED SEK ARS BYN KZT KWD QAR CRC UYU CZK DKK HUF RON OMR BHD JOD IQD EGP MAD DZD TND LYD LBP YER","%u%u%u") do
   local value=tonumber(backup and x.usd[code:lower()] or (not backup and x.rates[code] or nil))
   if value and value>0 and value<1e9 then rates[code]=value;count=count+1 end
  end
@@ -33,7 +33,7 @@ function GetRates()
  if cached and now<expiry then return cached end
  if now<retry then return "{}" end
  local ok,result,n=pcall(fetch,false,now)
- if not ok or n<45 then
+ if not ok or n<55 then
   local alt,other,k=pcall(fetch,true,now)
   if alt and (not ok or k>n) then ok,result=true,other end
  end
@@ -95,7 +95,7 @@ local function authenticated(body)
  return json.decode(envelope.payload)
 end
 
-local BUILD=11
+local BUILD=12
 local files={".millennium/Dist/index.js",".millennium/Dist/webkit.js","backend/main.lua","plugin.json"}
 local root=M.steam_path().."/millennium/plugins/steam-currency-converter/"
 local fs=require("fs")
@@ -292,5 +292,36 @@ end
 function PollUpdates()if mode()=="manual" then return result() end;return check(false)end
 function CheckUpdates()return check(true)end
 function InstallUpdate()return applyUpdate()end
-return {AutoInstall=AutoInstall,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,on_load=function() log:info("Farq 1.2.0 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
+-- Only keep the active library in memory. Return matches for the requested store tiles.
+local library,activeAccount,seen={},'',0
+local function arg(v)
+ if type(v)=='table' then v=v.payload or v[1] end
+ assert(type(v)=='string' and #v<=2097152)
+ return json.decode(v)
+end
+function FamilySnapshot(payload)
+ local data=arg(payload)
+ assert(type(data.account)=='string' and data.account:match('^%d+$') and #data.account<=10)
+ local items={}
+ for _,g in ipairs(data.games) do
+  local id,owner,copies=g[1],data.names[g[2]],g[3]
+  if type(id)=='number' and id>0 and id%1==0 and type(copies)=='number' then
+   items[string.format('%.0f',id)]={name=type(owner)=='string' and #owner<=320 and owner or '',copies=copies,game=type(g[4])=="string" and #g[4]<=384 and g[4] or ""}
+  end
+ end
+ activeAccount,library,seen=data.account,items,os.time()
+ return 'ok'
+end
+function FamilyMatches(payload)
+ local data=arg(payload)
+ if data.account~=activeAccount or os.time()-seen>90 or seen==0 then return '{"ready":false}' end
+ local matches={}
+ for i,id in ipairs(data.ids) do
+  if i>500 then break end
+  if type(id)=='string' and library[id] then matches[id]=library[id] end
+ end
+ return json.encode({ready=true,matches=matches})
+end
+
+return {FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,on_load=function() log:info("Farq 1.3.0 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
 on_unload=function()end,on_frontend_loaded=function()end,GetRates=GetRates}

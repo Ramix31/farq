@@ -1,8 +1,8 @@
 {
   "name": "steam-currency-converter",
   "common_name": "Farq",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Compare Steam prices between regions, in your currency",
   "backendType": "lua",
-  "build": 11
+  "build": 12
 }

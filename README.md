@@ -11,7 +11,7 @@
 <a href="https://github.com/Ramix31/farq/releases/latest"><img src="https://img.shields.io/github/v/release/Ramix31/farq?style=for-the-badge&colorA=171a21&color=a4d007&label=release" alt="Release"></a>
 <a href="https://github.com/Ramix31/farq/releases"><img src="https://img.shields.io/github/downloads/Ramix31/farq/total?style=for-the-badge&colorA=171a21&color=4c6b22" alt="Downloads"></a>
 <img src="https://img.shields.io/badge/platform-Steam%20%7C%20Windows-1b2838?style=for-the-badge&colorA=171a21&logo=steam&logoColor=c7d5e0" alt="Platform: Steam | Windows">
-<img src="https://img.shields.io/badge/currencies-45-66c0f4?style=for-the-badge&colorA=171a21" alt="45 currencies">
+<img src="https://img.shields.io/badge/currencies-55-66c0f4?style=for-the-badge&colorA=171a21" alt="55 currencies">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-c7d5e0?style=for-the-badge&colorA=171a21" alt="MIT license"></a>
 
 <br><br>
@@ -32,7 +32,7 @@
 ## ✨ Features
 
 ### Every price, in your currency
-Store pages, cart and total, wishlist, search and sales: each price gets a small badge with the converted amount. Struck-through prices are skipped, so you only see what you would actually pay.
+Store pages, wishlist, search and sales show prices in your currency, in place of Steam's own. The cart, wallet top-up and gift card pages always show both, so you see the exact amount you will be charged. Prefer both prices everywhere? Change **Position** under **Appearance**. There are 55 display currencies.
 
 ![Converted prices on the Steam Store specials page](docs/store.png)
 
@@ -51,9 +51,15 @@ Every game page gets one box: what you pay, the last price you saw, and the chea
 
 <sub>The price history is recorded on your PC as you visit game pages. It is not a full Steam price history.</sub>
 
+### Already in your Steam Family?
+
+Games and DLC owned by someone in your Steam Family are marked across the Store. If one of them is in your cart, you get a note before you pay. You can turn the marks off under **Appearance**.
+
+![Games marked as already in the Steam Family library](docs/family.png)
+
 ### Set a price, get an alert
 
-Type a price under **Alert me at**. When Steam's price reaches it, an alert shows up the next time you are in the Store. You can follow up to 50 games.
+Type a price under **Alert me at**. When Steam's price reaches it, an alert shows up the next time you are in the Store. You can follow up to 50 games, or turn this off under **Appearance**.
 
 <img src="docs/alert.png" width="370" alt="Price target reached alert">
 
@@ -118,7 +124,7 @@ Daily reference rates from ExchangeRate-API, with a backup provider. If both are
 - **Independent features.** If a cart, wishlist or comparison panel fails, price conversion can keep working. The plugin skips prices it cannot interpret reliably.
 - **Installer safeguards.** Setup backs up Millennium’s configuration before changing it. If it cannot read the plugin list safely, it leaves the file alone. You may need to enable the plugin manually.
 
-The plugin does not run on login, account and checkout pages, and it does not change what Steam charges. If you turn on spending, it reads your purchase history in the background. See [Privacy](PRIVACY.md) for details on requests to Steam and exchange-rate providers.
+The plugin does not run on login, account details, purchase history and checkout pages, and it does not change what Steam charges. If you turn on spending, it reads your purchase history in the background. See [Privacy](PRIVACY.md) for details on requests to Steam and exchange-rate providers.
 
 ### What works where
 
@@ -127,8 +133,9 @@ The plugin does not run on login, account and checkout pages, and it does not ch
 | Game, DLC and bundle pages | ✅ | ✅ |
 | Cart and cart total | ✅ | ✅ |
 | Wishlist | ✅ | ✅ |
-| Search, sales and categories | ✅ | ✅ |
-| Struck-through original prices | ❌ on purpose | - |
+| Search, sales, categories and other store sections | ✅ | ✅ |
+| Wallet top-up and gift cards | ✅ (next to Steam's price) | ✅ |
+| Struck-through original prices | ✅ when replacing prices | - |
 | Login, account and checkout | ❌ on purpose | - |
 
 | Page | Region comparison |
@@ -142,7 +149,7 @@ The plugin does not run on login, account and checkout pages, and it does not ch
 ## 📥 Install
 
 1. Install [Millennium](https://steambrew.app/).
-2. Download **Farq-Setup-1.2.0.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
+2. Download **Farq-Setup-1.3.0.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
 3. Open the Store, pick your display currency and press **Save and start**.
 
 The Windows installer is not Authenticode-signed, so Windows may show an unknown publisher warning. If you prefer manual installation, use the ZIP below.
@@ -154,7 +161,7 @@ To remove the plugin later, use Windows **Installed apps**.
 
 1. Install [Millennium](https://steambrew.app/).
 2. Close Steam completely (right-click the tray icon, then **Exit**).
-3. Download **Farq-1.2.0.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
+3. Download **Farq-1.3.0.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
 4. Copy the `steam-currency-converter` folder into `Steam/millennium/plugins`, so that you get `plugins/steam-currency-converter/plugin.json`.
 5. Start Steam and enable **Farq** in Millennium's plugin settings.
 6. Open the Store, pick your display currency and press **Save and start**.
@@ -173,7 +180,7 @@ Still stuck? [Open an issue](https://github.com/Ramix31/farq/issues/new) with th
 
 ## 🔒 Privacy
 
-Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Currency detection and price comparison use Steam's own store API. Requests for a specific country omit cookies. If the store country is unknown, the current price request may use your Steam session. Cart comparison, the wishlist box and price alerts send item IDs to Steam only. Spending is off by default; when on, it reads your Steam purchase history and adds it up on your PC. Price history and price targets are also stored on your PC only. Exchange-rate providers receive no account or cart data. Update checks download a public file from GitHub and can be set to manual only. Full details are in [PRIVACY.md](PRIVACY.md).
+Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Currency detection and price comparison use Steam's own store API. Requests for a specific country omit cookies. If the store country is unknown, the current price request may use your Steam session. Cart comparison, the wishlist box and price alerts send item IDs to Steam only. Spending is off by default; when on, it reads your Steam purchase history and adds it up on your PC. Price history and price targets are also stored on your PC only. The Steam Family list is read from your Steam client, kept in memory and never sent. Exchange-rate providers receive no account or cart data. Update checks download a public file from GitHub and can be set to manual only. Full details are in [PRIVACY.md](PRIVACY.md).
 
 ## ☕ Support
 
@@ -194,15 +201,16 @@ The plugin is free and always will be. If it saved you some maths (or some money
 
 ## 🇸🇦 بالعربي
 
-**Farq (فرق)** إضافة لـ Millennium تعرض سعر كل لعبة في متجر ستيم بعملتك، جنب السعر الأصلي مباشرة.
+**Farq (فرق)** إضافة لـ Millennium تعرض سعر كل لعبة في متجر ستيم بعملتك، مكان السعر الأصلي أو جنبه.
 
 ![الأسعار المحوّلة في متجر ستيم](docs/store.png)
 
 ### المميزات
-- دعم 45 عملة.
+- دعم 55 عملة، منها 10 عملات عربية جديدة.
+- علامة على الألعاب والإضافات الموجودة عند عائلتك في ستيم، وتنبيه في العربة قبل ما تشتريها.
 - قارن سعر اللعبة في 5 مناطق كحد أقصى من أصل 39، وشوف إذا كان متجرك هو الأرخص.
 - سجل للأسعار اللي شفتها في صفحة كل لعبة.
-- تنبيه إذا وصلت اللعبة للسعر اللي تبيه.
+- تنبيه إذا وصلت اللعبة للسعر اللي تبيه، وتقدر تقفله من الإعدادات.
 - مرر الماوس على أي لعبة وشوف سعرها في مناطقك.
 - أفضل سلة من قائمة أمنياتك حسب ميزانيتك.
 - صرفك في آخر 30 يوم مع حد شهري، وما يشتغل إلا إذا فعّلته.
@@ -210,11 +218,11 @@ The plugin is free and always will be. If it saved you some maths (or some money
 - مقارنة إجمالي العربة بين المناطق، وتنبيه إذا رصيد محفظتك ما يكفي أو تعدّيت حدك.
 - مشاركة المقارنة كصورة جاهزة.
 - تتعرف على عملة المتجر تلقائيا.
-- تشتغل في صفحات الألعاب والعربة وقائمة الأمنيات والبحث والتخفيضات.
+- تشتغل في صفحات الألعاب والعربة وقائمة الأمنيات والبحث والتخفيضات وباقي أقسام المتجر.
+- في العربة وشحن المحفظة وبطاقات الهدايا يبقى السعر الأصلي ظاهر جنب المحوّل.
 - تقدر تغير لون السعر وحجمه ومكانه وطريقة التقريب.
 - الواجهة بالعربي والإنجليزي.
 - التحديث من داخل ستيم: يطلع سهم `↑` على زر العملة، تفتحه وتضغط **تحديث الآن** وتعيد تشغيل ستيم. وتقدر تخليه تلقائي.
-- ما تحوّل الأسعار المشطوبة.
 - ما تشتغل في صفحات الدخول والحساب والدفع، وما تغير السعر اللي تدفعه. وإذا فعّلت حساب الصرف، تقرأ سجل مشترياتك وتحسبه على جهازك.
 
 ### كيف تقارن الأسعار بين المناطق؟
