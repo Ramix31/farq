@@ -221,6 +221,7 @@ tint.onchange=apply;
 const size=setting('size',tx('حجم الخط','Font size'),{11:'11 px',12:'12 px',14:'14 px',16:'16 px',18:'18 px'},'12');
 const pos=setting('pos',tx('الموقع','Position'),{replace:tl('بدل السعر','Replace price','Reemplazar precio','替换原价'),after:tx('بعد السعر','After price'),before:tx('قبل السعر','Before price'),below:tx('تحت السعر','Below price')},'replace');
 const decimals=setting('digits',tx('الكسور','Decimals'),{auto:tx('تلقائي','Auto'),0:tx('تقريب لأقرب عدد صحيح','Round to integer'),2:tx('منزلتان','Two decimals')},'auto');
+const second=setting('second',tl('عملة ثانية مع السعر','Second currency','Segunda moneda','第二货币'),{off:tx('إيقاف','Off'),...Object.fromEntries(currencies.map(o=>[o.c,o.title]))},'off');
 const themeMode=setting('theme',tx('المظهر','Look'),{auto:tx('تلقائي حسب الثيم','Match my theme'),manual:tx('يدوي','Manual')},'auto');
 const watchMode=setting('watch',tl('سجل السعر في صفحة اللعبة','Price history on game pages','Historial de precios en el juego','游戏页价格记录'),{on:tl('تشغيل','On','Activado','开启'),off:tx('إيقاف','Off')},'on');
 const alertMode=setting('alerts',tl('تنبيه السعر في صفحة اللعبة','Price alert on game pages','Alerta de precio en el juego','游戏页降价提醒'),{on:tl('تشغيل','On','Activado','开启'),off:tx('إيقاف','Off')},'on');
@@ -236,7 +237,7 @@ resetButton.onclick=()=>{familyToggle.checked=true;try{localStorage.removeItem('
  if(!to.querySelector('option[value=""]')){
   const o=new Option(tx('اختر العملة','Choose a currency'),'');o.disabled=true;to.add(o,0)
  }
- to.value='';region.value='ua';extraRegions=[];renderExtraRegions();badgeMode.value='convert';themeMode.value='auto';watchMode.value='on';alertMode.value='on';size.value='12';pos.value='replace';decimals.value='auto';tint.value='#8bffd4';
+ to.value='';region.value='ua';extraRegions=[];renderExtraRegions();badgeMode.value='convert';themeMode.value='auto';watchMode.value='on';alertMode.value='on';size.value='12';second.value='off';pos.value='replace';decimals.value='auto';tint.value='#8bffd4';
  for(const field of panel.querySelectorAll('input[type=search]')){field.value='';field.oninput()}
  options.open=false;serial++;busy=false;fx=null;failed=false;next=0;clear();observe();design();status();showPanel(true);
 };
@@ -247,7 +248,7 @@ function design(){
  const side=pos.value==='before'?'before':'after';
  // Long prices wrap inside sale cards instead of stretching them.
  badgeStyle.textContent='.sale_capsule{min-width:0}.sale_capsule .discount_block,.sale_capsule .discount_prices{min-width:0}.sale_capsule .discount_prices:has([data-scc]){flex-wrap:wrap;justify-content:flex-end}.sale_capsule [data-scc]{white-space:normal;text-align:end}[data-scc]:not([data-scc-only])::'+side+'{content:attr(data-scc);direction:ltr;unicode-bidi:isolate;vertical-align:middle;white-space:nowrap;margin:1px 5px;padding:2px 6px;border-radius:4px;font:600 '+size.value+'px/1.4 Arial,sans-serif;display:'+(pos.value==='below'?'block':'inline-block')+';background:'+(light?'#112d35':'#edf6fa')+';color:'+color+'}.giftcard_text[data-scc]::'+side+'{position:absolute;top:13px;right:0;margin:0}'+
-  '[data-scc][data-scc-only]{font-size:0!important}'+['before','after'].map(s=>'[data-scc][data-scc-only='+s+']::'+s+'{content:attr(data-scc);direction:ltr;unicode-bidi:isolate;white-space:nowrap;font-size:var(--scc-size)}').join('')+'[data-scc][data-scc-only][data-scc-cut]::after{text-decoration:line-through}';
+  '[data-scc][data-scc-only]{font-size:0!important}'+['before','after'].map(s=>'[data-scc][data-scc-only='+s+']::'+s+'{content:attr(data-scc);direction:ltr;unicode-bidi:isolate;white-space:nowrap;font-size:var(--scc-size)}').join('')+'[data-scc][data-scc-only][data-scc-cut]::after{text-decoration:line-through}[data-scc][data-scc-two]::before,[data-scc][data-scc-two]::after{white-space:pre;text-align:right;line-height:1.3}[data-scc-two][data-scc-only=before]::before,[data-scc-two][data-scc-only=after]::after{display:inline-block}';
 }
 design();
 
@@ -258,7 +259,7 @@ const credit=item('a','');
 function creditFor(p){const cdn=p==='cdn';credit.textContent=cdn?'Rates by fawazahmed0/exchange-api':'Rates by ExchangeRate-API';credit.href=cdn?'https://github.com/fawazahmed0/exchange-api':'https://www.exchangerate-api.com/'}
 creditFor('');credit.target='_blank';credit.rel='noopener noreferrer';
 const updates=item('details','');
-const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.3.2',updates);
+const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.3.3',updates);
 const policy=item('select','',updates);
 policy.setAttribute('aria-label',tx('طريقة التحديث','Update mode'));
 for(const [v,a,b] of [['notify','تنبيه فقط','Notify only'],['auto','تثبيت تلقائي','Automatic updates'],['manual','فحص يدوي فقط','Manual only']])policy.add(new Option(tx(a,b),v));
@@ -380,7 +381,7 @@ function apply(){
  design();safeTheme();
  if(setup){status();return}
  source=from.value;target=to.value;
- try{localStorage.setItem(key,enabled?'on':'off');localStorage.setItem('scc-prefs-v1',JSON.stringify({source,target,tint:tint.value,size:size.value,pos:pos.value,digits:decimals.value,region:region.value,regions:extraRegions,badge:badgeMode.value,theme:themeMode.value,watch:watchMode.value,alerts:alertMode.value}))}catch{}
+ try{localStorage.setItem(key,enabled?'on':'off');localStorage.setItem('scc-prefs-v1',JSON.stringify({source,target,tint:tint.value,size:size.value,pos:pos.value,digits:decimals.value,second:second.value,region:region.value,regions:extraRegions,badge:badgeMode.value,theme:themeMode.value,watch:watchMode.value,alerts:alertMode.value}))}catch{}
  serial++;busy=false;failed=false;errors=0;next=0;clear();observe();
  if(!enabled)fx=null;
  if(enabled&&valid()){next=Math.min(fx.expires,fx.fetched*1000+3600000);rescan()}
@@ -391,6 +392,7 @@ function status(){
  flag(from,from.value==='auto'?detected:from.value);flag(to,to.value);
  intro.hidden=save.hidden=!setup;toggle.hidden=setup;regionLabel.hidden=modeLabel.hidden=setup;extraWrap.hidden=setup||region.value==='off';
  save.disabled=!to.value;
+ if(second.dataset.not!==to.value){second.dataset.not=to.value;for(const o of second.options)o.disabled=o.value===to.value}
  if(setup){
   suggest(false);
   if(button.textContent!==tx('العملة','Currency'))button.textContent=tx('العملة','Currency');button.title='Farq';
@@ -426,9 +428,32 @@ function clear(){
  for(const e of marked)unmark(e);
  pending.clear();
 }
+// Off unless the user picks a second currency.
+const alsoIn=n=>{const c=second.value;return c==='off'||c===target||!fx.rates[c]?'':money(n*fx.rates[c]/fx.rates[target],c)};
+// Some price bars have a fixed height that cuts the second line off. Those get both prices on one line.
+const stacked=new Set(),oneLine=new WeakSet();
+function clipped(e){
+ // Search rows have room below the price but not beside it.
+ if(e.closest('.search_result_row'))return false;
+ const a=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect(),low=Math.max(a.bottom,b.bottom);
+ if(!b.height)return false;
+ for(let p=e.parentElement,i=0;p&&p!==document.body&&i<12;p=p.parentElement,i++){
+  const spill=p.clientHeight?p.scrollHeight-p.clientHeight:0;
+  // A row with a fixed height lets the extra line spill over the next one.
+  if(i<5&&spill>6)return true;
+  if(!/hidden|clip/.test(getComputedStyle(p).overflowY))continue;
+  const box=p.getBoundingClientRect();
+  if((p===e.parentElement?a.bottom:low)>box.bottom+1||a.top<box.top-1||i<5&&spill>1)return true;
+ }
+ return false;
+}
+function unstack(){
+ const list=[...stacked].filter(e=>marked.has(e)&&e.isConnected&&clipped(e));stacked.clear();
+ for(const e of list){oneLine.add(e);e.setAttribute(attr,e.getAttribute(attr).replace('\n',' · '))}
+}
 function unmark(e){
  if(!marked.delete(e))return;
- for(const a of [attr,'data-scc-only','data-scc-cut'])e.removeAttribute(a);
+ for(const a of [attr,'data-scc-only','data-scc-cut','data-scc-two'])e.removeAttribute(a);
  e.style.removeProperty('--scc-size');
 }
 // Replacing keeps Steam's text in the page and only hides it. Pages where money is paid always keep Steam's own price.
@@ -493,7 +518,11 @@ function mark(e){
  const rb=regionBadge(e,value);
  if(same&&!rb){unmark(e);return}
  if(swap&&!old)replace(e);
- const label=rb||(old?'':'≈ ')+money(amount,target);
+ // The store's own price is only worth repeating when it has been replaced.
+ const extra=rb||old||value.code===second.value&&!e.dataset.sccOnly?'':alsoIn(amount);
+ const label=rb||(old?'':'≈ ')+money(amount,target)+(extra&&(oneLine.has(e)||e.closest('.game_purchase_action')?' · ':'\n')+extra);
+ e.toggleAttribute('data-scc-two',!!extra);
+ if(label.includes('\n')){if(!stacked.size)requestAnimationFrame(unstack);stacked.add(e)}
  if(e.getAttribute(attr)!==label)e.setAttribute(attr,label);
  marked.add(e);
 }

@@ -95,7 +95,7 @@ local function authenticated(body)
  return json.decode(envelope.payload)
 end
 
-local BUILD=27
+local BUILD=30
 local files={".millennium/Dist/index.js",".millennium/Dist/webkit.js","backend/main.lua","plugin.json"}
 local root=M.steam_path().."/millennium/plugins/steam-currency-converter/"
 local fs=require("fs")
@@ -354,5 +354,5 @@ function FamilyMatches(payload)
 end
 
 
-return {FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,BetaOn=BetaOn,BetaOff=BetaOff,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,RestartSteam=RestartSteam,on_load=function() log:info("Farq 1.3.2 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
+return {FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,BetaOn=BetaOn,BetaOff=BetaOff,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,RestartSteam=RestartSteam,on_load=function() log:info("Farq 1.3.3 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
 on_unload=function()end,on_frontend_loaded=function()end,GetRates=GetRates}

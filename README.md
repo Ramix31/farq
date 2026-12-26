@@ -38,6 +38,9 @@ Store pages, wishlist, search and sales show prices in your currency, in place o
 
 <sub>Ukrainian store prices converted to US dollars.</sub>
 
+### Two currencies at once
+Want riyals and dollars together? Pick a **Second currency** under **Appearance** and every converted price in the Store shows both. It is off until you choose one.
+
 ### Set it up in seconds
 On your first store visit a panel asks which currency you want. The store currency is detected automatically. For an ambiguous symbol like `$` or `¥`, the plugin asks instead of guessing. Search works by country, currency name or code.
 
@@ -149,7 +152,7 @@ The plugin does not run on login, account details, purchase history and checkout
 ## 📥 Install
 
 1. Install [Millennium](https://steambrew.app/).
-2. Download **Farq-Setup-1.3.2.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
+2. Download **Farq-Setup-1.3.3.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
 3. Open the Store, pick your display currency and press **Save and start**.
 
 The Windows installer is not Authenticode-signed, so Windows may show an unknown publisher warning. If you prefer manual installation, use the ZIP below.
@@ -161,7 +164,7 @@ To remove the plugin later, use Windows **Installed apps**.
 
 1. Install [Millennium](https://steambrew.app/).
 2. Close Steam completely (right-click the tray icon, then **Exit**).
-3. Download **Farq-1.3.2.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
+3. Download **Farq-1.3.3.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
 4. Copy the `steam-currency-converter` folder into `Steam/millennium/plugins`, so that you get `plugins/steam-currency-converter/plugin.json`.
 5. Start Steam and enable **Farq** in Millennium's plugin settings.
 6. Open the Store, pick your display currency and press **Save and start**.
@@ -207,6 +210,7 @@ The plugin is free and always will be. If it saved you some maths (or some money
 
 ### المميزات
 - دعم 55 عملة، منها 10 عملات عربية جديدة.
+- عملتين مع بعض على كل سعر، مثل الريال والدولار. مقفلة لين تختار العملة الثانية من تخصيص العرض.
 - علامة على الألعاب والإضافات الموجودة عند عائلتك في ستيم، وتنبيه في العربة قبل ما تشتريها.
 - قارن سعر اللعبة في 5 مناطق كحد أقصى من أصل 39، وشوف إذا كان متجرك هو الأرخص.
 - سجل للأسعار اللي شفتها في صفحة كل لعبة.
