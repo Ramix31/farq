@@ -15,7 +15,7 @@
 ;(function(){
  if(location.hostname!=='steamloopback.host'||window.__farqLibrary)return;
  window.__farqLibrary=true;
- let busy=false,dlcDoneFor='',dlcMap=new Map();
+ let busy=false,owned=[],dlcDoneFor='',dlcMap=new Map();
  function collectDlc(appid){
   return new Promise(resolve=>{
    if(typeof window.SteamClient?.Apps?.RegisterForAppDetails!=='function')return resolve([]);
@@ -39,7 +39,9 @@
    const ownerIdx=gameOwner.get(parentId);
    if(ownerIdx&&!gameOwner.has(dlcId))merged.push([dlcId,ownerIdx,0,name]);
   }
-  const payload=JSON.stringify({account:String(accountId),games:merged,names});
+  let members=[];
+  try{members=(window.App.m_CurrentUser.rgFamilyGroupMembers||[]).map(m=>Number(m.accountid)).filter(Number.isSafeInteger)}catch{}
+  const payload=JSON.stringify({account:String(accountId),games:merged,owned,names,members});
   await Millennium.callServerMethod('steam-currency-converter','FamilySnapshot',{payload});
  }
  async function scanDlcs(accountId,games,names){
@@ -59,7 +61,7 @@
     }
    }
    if(updated&&(i%96===0||i+12>=games.length)){
-    try{await sendSnapshot(accountId,games,names)}catch{}
+    try{await sendSnapshot(accountId,games,names);updated=0}catch{}
    }
    await new Promise(r=>setTimeout(r,80));
   }
@@ -72,19 +74,21 @@
    const account=store?.m_cm?.m_steamid;
    if(!store?.m_bIsInitialized||!account?.GetAccountID())return;
    const acctId=account.GetAccountID();
-   const owners=[],games=[];
+   const owners=[],games=[],mine=[];
    for(const game of store.allApps){
+    if(!game.BIsBorrowed?.()&&!game.site_license_site_name)mine.push([Number(game.appid),String(game.display_name||'').slice(0,120)]);
     if(game.app_type!==1||!game.BIsBorrowed?.()||game.site_license_site_name||game.owner_account_id===acctId)continue;
     const id=Number(game.appid);
     if(!Number.isSafeInteger(id)||id<1)continue;
     const owner=game.owner_account_id;
     let index=owners.indexOf(owner);
     if(index<0)index=owners.push(owner)-1;
-    games.push([id,index+1,Number(game.number_of_copies)||0,String(game.display_name||'').slice(0,64)]);
+    games.push([id,index+1,Number(game.number_of_copies)||0,String(game.display_name||'').slice(0,120)]);
    }
    const names=owners.map(owner=>{
     try{return String(window.friendStore?.GetFriendState(owner)?.display_name||'').slice(0,80)}catch{return ''}
    });
+   owned=mine;
    await sendSnapshot(acctId,games,names);
    scanDlcs(acctId,games,names).catch(()=>{});
   }catch{}finally{busy=false}

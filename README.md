@@ -60,6 +60,16 @@ Games and DLC owned by someone in your Steam Family are marked across the Store.
 
 ![Games marked as already in the Steam Family library](docs/family.png)
 
+### Do you already own it somewhere else?
+
+Turn on what you need under **Appearance**, in **Library badges**. All of these are off at first:
+
+- **Epic Games and GOG.** Games in your Epic or GOG library are marked in the Steam Store, with a line above the buy button.
+- **Your other Steam accounts.** Games owned by another account that has signed in on this PC show that account's name.
+- **Free now on Epic and GOG.** If a game is being given away there, you see it before you pay on Steam, with the date it ends.
+
+A game you already have on Steam or in your Steam Family never gets an Epic or GOG badge. Your libraries are read on your PC and never sent anywhere.
+
 ### Set a price, get an alert
 
 Type a price under **Alert me at**. When Steam's price reaches it, an alert shows up the next time you are in the Store. You can follow up to 50 games, or turn this off under **Appearance**.
@@ -152,7 +162,7 @@ The plugin does not run on login, account details, purchase history and checkout
 ## 📥 Install
 
 1. Install [Millennium](https://steambrew.app/).
-2. Download **Farq-Setup-1.3.3.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
+2. Download **Farq-Setup-1.4.0.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
 3. Open the Store, pick your display currency and press **Save and start**.
 
 The Windows installer is not Authenticode-signed, so Windows may show an unknown publisher warning. If you prefer manual installation, use the ZIP below.
@@ -164,7 +174,7 @@ To remove the plugin later, use Windows **Installed apps**.
 
 1. Install [Millennium](https://steambrew.app/).
 2. Close Steam completely (right-click the tray icon, then **Exit**).
-3. Download **Farq-1.3.3.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
+3. Download **Farq-1.4.0.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
 4. Copy the `steam-currency-converter` folder into `Steam/millennium/plugins`, so that you get `plugins/steam-currency-converter/plugin.json`.
 5. Start Steam and enable **Farq** in Millennium's plugin settings.
 6. Open the Store, pick your display currency and press **Save and start**.
@@ -183,7 +193,7 @@ Still stuck? [Open an issue](https://github.com/Ramix31/farq/issues/new) with th
 
 ## 🔒 Privacy
 
-Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Currency detection and price comparison use Steam's own store API. Requests for a specific country omit cookies. If the store country is unknown, the current price request may use your Steam session. Cart comparison, the wishlist box and price alerts send item IDs to Steam only. Spending is off by default; when on, it reads your Steam purchase history and adds it up on your PC. Price history and price targets are also stored on your PC only. The Steam Family list is read from your Steam client, kept in memory and never sent. Exchange-rate providers receive no account or cart data. Update checks download a public file from GitHub and can be set to manual only. Full details are in [PRIVACY.md](PRIVACY.md).
+Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Currency detection and price comparison use Steam's own store API. Requests for a specific country omit cookies. If the store country is unknown, the current price request may use your Steam session. Cart comparison, the wishlist box and price alerts send item IDs to Steam only. Spending is off by default; when on, it reads your Steam purchase history and adds it up on your PC. Price history and price targets are also stored on your PC only. The Steam Family list is read from your Steam client, kept in memory and never sent. Epic, GOG and other account badges are off by default and read files already on your PC. Free now on Epic and GOG downloads their public giveaway lists and sends only your store country and the number of the GOG game. Exchange-rate providers receive no account or cart data. Update checks download a public file from GitHub and can be set to manual only. Full details are in [PRIVACY.md](PRIVACY.md).
 
 ## ☕ Support
 
@@ -209,9 +219,11 @@ The plugin is free and always will be. If it saved you some maths (or some money
 ![الأسعار المحوّلة في متجر ستيم](docs/store.png)
 
 ### المميزات
-- دعم 55 عملة، منها 10 عملات عربية جديدة.
+- دعم 55 عملة، منها 15 عملة عربية.
 - عملتين مع بعض على كل سعر، مثل الريال والدولار. مقفلة لين تختار العملة الثانية من تخصيص العرض.
 - علامة على الألعاب والإضافات الموجودة عند عائلتك في ستيم، وتنبيه في العربة قبل ما تشتريها.
+- علامة على الألعاب اللي عندك في Epic أو GOG أو في حساب ستيم ثاني على جهازك. مقفلة لين تفعّلها.
+- المجاني الحين: إذا كانت اللعبة توزع مجانا على Epic أو GOG تعرف قبل ما تدفع، مع موعد نهاية العرض. مقفلة لين تفعّلها.
 - قارن سعر اللعبة في 5 مناطق كحد أقصى من أصل 39، وشوف إذا كان متجرك هو الأرخص.
 - سجل للأسعار اللي شفتها في صفحة كل لعبة.
 - تنبيه إذا وصلت اللعبة للسعر اللي تبيه، وتقدر تقفله من الإعدادات.
@@ -243,10 +255,10 @@ The plugin is free and always will be. If it saved you some maths (or some money
 
 ### الأمان واستقرار الإضافة
 
-- **التحديثات الموقّعة** — تتحقق الإضافة من التوقيع الرقمي ومسارات الملفات قبل التثبيت، وتوقف التحديث إذا تعذّر التحقق.
-- **استرجاع الملفات** — إذا فشل استبدال ملف، تحاول الإضافة استرجاع الملفات السابقة وتفحص محتواها. إذا تعذّر تأكيد الاسترجاع، يظهر تنبيه وتتوقف التحديثات خلال الجلسة.
-- **استقلال المميزات** — إذا تعطّلت مقارنة العربة أو ميزانية الأمنيات، يقدر تحويل الأسعار يستمر. وإذا ما قدرت الإضافة تقرأ السعر بثقة، ما تعرض قيمة محوّلة له.
-- **حماية إعدادات Millennium** — يحتفظ المثبّت بنسخة احتياطية قبل التعديل. إذا تعذّرت قراءة قائمة الإضافات بأمان، يترك الملف كما هو، وقد تحتاج تفعّل الإضافة يدويًا.
+- **التحديثات الموقّعة**: تتحقق الإضافة من التوقيع الرقمي ومسارات الملفات قبل التثبيت، وتوقف التحديث إذا تعذّر التحقق.
+- **استرجاع الملفات**: إذا فشل استبدال ملف، تحاول الإضافة استرجاع الملفات السابقة وتفحص محتواها. إذا تعذّر تأكيد الاسترجاع، يظهر تنبيه وتتوقف التحديثات خلال الجلسة.
+- **استقلال المميزات**: إذا تعطّلت مقارنة العربة أو ميزانية الأمنيات، يقدر تحويل الأسعار يستمر. وإذا ما قدرت الإضافة تقرأ السعر بثقة، ما تعرض قيمة محوّلة له.
+- **حماية إعدادات Millennium**: يحتفظ المثبّت بنسخة احتياطية قبل التعديل. إذا تعذّرت قراءة قائمة الإضافات بأمان، يترك الملف كما هو، وقد تحتاج تفعّل الإضافة يدويًا.
 
 ### طريقة التركيب
 1. ثبّت [Millennium](https://steambrew.app/).
