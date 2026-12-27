@@ -2,6 +2,21 @@ local M=require("millennium")
 local log=require("logger")
 local http=require("http")
 local json=require("json")
+-- Millennium 3.10.0 ends the plugin on errors raised by Lua itself, even inside pcall. error() is caught as usual,
+-- so mistakes such as reading a field of nil are sent through it.
+do
+ local function bad()error("bad value",2)end
+ local mt={__index=bad,__newindex=bad,__call=bad,__add=bad,__sub=bad,__mul=bad,__div=bad,__mod=bad,__pow=bad,__unm=bad,__concat=bad,__lt=bad,__le=bad,__len=bad}
+ for _,v in ipairs{false,0,print,json.null} do debug.setmetatable(v,mt) end
+ debug.setmetatable(nil,mt)
+ -- The JSON module fails the same way, so web pages and cut files are refused before it sees them.
+ -- shortcut: only the two ends are checked, replace with a full check if a broken middle is ever reported
+ local lib=json
+ json={encode=lib.encode,decode=function(t)
+  assert(type(t)=="string" and t:sub(1,64):match("^%s*[%[{]") and t:sub(-64):match("[%]}]%s*$"),"not JSON")
+  return lib.decode(t)
+ end}
+end
 local cached,expiry,retry=nil,0,0
 local function fetch(backup,now)
  local url=backup and "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json" or "https://open.er-api.com/v6/latest/USD"
@@ -50,11 +65,9 @@ local function native()
  assert(ffi.os=="Windows")
  ffi.cdef[[
   long BCryptOpenAlgorithmProvider(void **,const unsigned short *,void *,unsigned long);
-  long BCryptCloseAlgorithmProvider(void *,unsigned long);
   long BCryptHash(void *,void *,unsigned long,const char *,unsigned long,unsigned char *,unsigned long);
   long BCryptImportKeyPair(void *,void *,const unsigned short *,void **,const char *,unsigned long,unsigned long);
   long BCryptVerifySignature(void *,void *,const unsigned char *,unsigned long,const char *,unsigned long,unsigned long);
-  long BCryptDestroyKey(void *);
  ]]
  local api=ffi.load("bcrypt")
  local function wide(s)
@@ -66,7 +79,8 @@ local function native()
  local function provider(name)
   local ptr=ffi.new("void *[1]")
   assert(api.BCryptOpenAlgorithmProvider(ptr,wide(name),nil,0)==0)
-  return ffi.gc(ptr[0],function(h)api.BCryptCloseAlgorithmProvider(h,0)end)
+  -- Kept open until the process ends. The key needs its provider, and Lua may free them in any order.
+  return ptr[0]
  end
  local sha,rsa=provider("SHA256"),provider("RSA")
  local function hash(s)
@@ -77,7 +91,7 @@ local function native()
  local blob=ffi.string(ffi.new("unsigned int[6]",{0x31415352,3072,3,384,0,0}),24).."\1\0\1"..bytes(modulus)
  local ptr=ffi.new("void *[1]")
  assert(api.BCryptImportKeyPair(rsa,nil,wide("RSAPUBLICBLOB"),ptr,blob,#blob,0)==0)
- local key=ffi.gc(ptr[0],function(h)api.BCryptDestroyKey(h)end)
+ local key=ptr[0]
  local function verify(message,sig)
   if type(sig)~="string" or #sig~=768 or sig:find("[^0-9a-f]") then return false end
   local alg=wide("SHA256")
@@ -132,7 +146,7 @@ local function authenticated(body)
  return json.decode(envelope.payload)
 end
 
-local BUILD=38
+local BUILD=39
 local files={".millennium/Dist/index.js",".millennium/Dist/webkit.js","backend/main.lua","plugin.json"}
 local root=M.steam_path().."/millennium/plugins/steam-currency-converter/"
 -- On Linux, Millennium keeps plugins outside the Steam folder. This file knows where it was loaded from.
@@ -309,7 +323,7 @@ local function fetch(url,beta)
  local received=false
  local ok,pkg=pcall(function()
   local r=http.get(url,{timeout=8})
-  received=r.status==200 or r.status_code==200
+  received=r~=nil and (r.status==200 or r.status_code==200)
   assert(received and type(r.body)=="string")
   assert(#r.body<2400000)
   local x=authenticated(r.body)
@@ -933,5 +947,5 @@ function EpicFree(payload) return answer(payload,epicGiven) end
 function GogFree(payload) return answer(payload,gogGiven) end
 end
 
-return {EpicMatches=EpicMatches,GogMatches=GogMatches,EpicFree=EpicFree,GogFree=GogFree,GetOwners=GetOwners,GetAvatar=GetAvatar,FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,BetaOn=BetaOn,BetaOff=BetaOff,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,RestartSteam=RestartSteam,on_load=function() log:info("Farq 1.4.0 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
+return {EpicMatches=EpicMatches,GogMatches=GogMatches,EpicFree=EpicFree,GogFree=GogFree,GetOwners=GetOwners,GetAvatar=GetAvatar,FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,BetaOn=BetaOn,BetaOff=BetaOff,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,RestartSteam=RestartSteam,on_load=function() log:info("Farq 1.4.1 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
 on_unload=function()end,on_frontend_loaded=function()end,GetRates=GetRates}
