@@ -15,7 +15,11 @@ function add(map,title,value=true){
 
 let snapshot,steam={};
 async function library(){
- if(snapshot===undefined)snapshot=(await chrome.storage.session.get('library')).library||null;
+ if(snapshot===undefined){
+  const saved=(await chrome.storage.session.get('library')).library||null;
+  // A newer list may have arrived meanwhile
+  if(snapshot===undefined)snapshot=saved;
+ }
  return snapshot;
 }
 async function FamilySnapshot(data){

@@ -24,7 +24,7 @@ document.addEventListener('farq-call',async e=>{
  let id,reply=null;
  try{
   const m=JSON.parse(e.detail);id=m.id;
-  if(['FamilyMatches','EpicFree','GogFree'].includes(m.method))reply=await chrome.runtime.sendMessage({method:m.method,payload:m.payload});
+  if(['FamilyMatches','EpicFree','GogFree'].includes(m.method)&&!(m.method==='FamilyMatches'&&localStorage.getItem('farq-family-off')==='1'))reply=await chrome.runtime.sendMessage({method:m.method,payload:m.payload});
  }catch{}
  document.dispatchEvent(new CustomEvent('farq-reply',{detail:JSON.stringify({id,reply})}));
 });

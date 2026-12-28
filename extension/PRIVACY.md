@@ -9,8 +9,9 @@ Farq is a free, open source browser extension for `https://store.steampowered.co
 On Steam Store pages, Farq reads:
 - Displayed price text, currency metadata, store country code, and page language.
 - App, package, and bundle IDs visible on the page, in your cart, or on your own wishlist page.
-- Your Steam wallet balance shown in the store header on the cart page, to tell you if it is short for the cart total (not stored or sent).
+- Your Steam wallet balance shown in the store header, to show it in your currency and, on the cart page, to tell you if it is short for the cart total (not stored or sent).
 - If you turn on the optional 30-day spending feature in the Budget tab, your Steam account ID and your Steam purchase history on `store.steampowered.com` (up to about 6 months back) to add up your spending locally.
+- Your Steam account ID, to keep family, giveaway, wishlist and spending data matched to the signed-in account. It is never sent to the developer or to Epic or GOG.
 
 Inside the Steam desktop client only (not in plain browsers):
 - A script on `https://steamloopback.host` (Steam's own internal page that exists only inside the client) reads the list of family-shared and owned games, owner names, and copy counts.
@@ -21,16 +22,16 @@ Inside the Steam desktop client only (not in plain browsers):
 ### What is stored in the browser and how to delete it
 
 Farq stores data locally in your browser under `store.steampowered.com` and in extension session memory:
-- **Local storage (`store.steampowered.com`):** display preferences, setup state, cached exchange rates (ignored if older than 72 hours), wishlist basket budget, spending on/off choice and monthly limit, price history for up to 400 visited games (app ID, dates, price, currency), and price targets for up to 50 games (app ID, game name, target, last price). Because this uses Steam Store local storage, it can be shared between accounts in the same browser profile.
-- **Page session storage (`store.steampowered.com`):** regional price cache (up to 10 minutes), hover preview prices and rate-limit timestamps (up to 10 minutes), and cached 30-day spending rows (date, type, amount, currency, and Steam ID, refreshed after 10 minutes) while the browser session is active.
-- **Extension session storage (`chrome.storage.session`):** kept in memory only and cleared when the browser or Steam client closes. Holds the Steam Family shared/owned game list, owner names, and copy counts (inside the Steam client only) and the cached public Epic/GOG giveaway list (when that feature is turned on, refreshed after 1 hour).
+- **Local storage (`store.steampowered.com`):** display preferences, setup state, cached exchange rates (ignored if older than 72 hours), wishlist basket budget, spending on/off choice and monthly limit (saved under your Steam account ID, which stays until you use Reset settings or clear site data), price history for up to 400 visited games (app ID, dates, price, currency), and price targets for up to 50 games (app ID, game name, target, last price). Because this uses Steam Store local storage, it can be shared between accounts in the same browser profile.
+- **Page session storage (`store.steampowered.com`):** regional price cache (up to 10 minutes), hover preview prices and rate-limit timestamps (up to 10 minutes), store currency per country (up to 6 hours), and cached 30-day spending rows (date, type, amount, currency, and Steam ID, refreshed after 10 minutes) while the browser session is active.
+- **Extension session storage (`chrome.storage.session`):** kept in memory only and cleared when the browser or Steam client closes. Holds your Steam account ID, the Steam Family shared/owned game list, owner names, and copy counts (inside the Steam client only) and the cached public Epic/GOG giveaway list (when that feature is turned on, refreshed after 1 hour).
 
 To delete stored data:
 - Use **Reset settings** in Farq's panel to clear preferences, setup state, cached rates, spending settings, basket budget, and session caches.
 - Use **Delete price history and targets** in the Budget tab to remove saved price history and price targets.
 - Use **Turn off and clear** in the spending section to disable spending tracking and clear its cached rows.
 - Close the browser or Steam client to clear `chrome.storage.session`.
-- You can also clear site data for `store.steampowered.com` in your browser settings, or uninstall the extension.
+- You can also clear site data for `store.steampowered.com` in your browser settings. Uninstalling the extension alone does not remove data saved under `store.steampowered.com`.
 
 ### Network requests
 
@@ -42,15 +43,15 @@ Farq does not operate a developer server and does not collect analytics. However
 
 2. **`store.steampowered.com`**
    - `/api/appdetails`, `/api/packagedetails`, `/actions/ajaxresolvebundles`: fetch public regional prices and detect store currency (using three fixed app IDs: 220, 620, 1245620). Explicit regional requests and hover previews (which include up to 40 nearby visible app IDs to reduce requests) omit cookies and send only item IDs and a country code. When no country code is known, the current-store price request uses your normal Steam session.
-   - `/cart/` and `/dynamicstore/userdata/`: read your cart fallback and wishlist app IDs using your normal same-origin Steam session.
+   - `/cart/` and `/dynamicstore/userdata/`: read your cart fallback, your wishlist app IDs and, when "Free now on Epic and GOG" is on, the app IDs you own on Steam so games you already have get no badge. Uses your normal same-origin Steam session. This owned list is not stored or sent.
    - `/account/history/` and `/account/AjaxLoadMoreHistory/`: used only when you turn on the 30-day spending feature. Uses your normal same-origin Steam session to read your purchase history locally.
 
 3. **`api.steampowered.com`** (`/IStoreBrowseService/GetItems/v1/`)
-   - **Purpose:** fetch public item prices for cart comparison, wishlist basket, and price target checks (checked at most every 30 minutes while a store page is open).
+   - **Purpose:** fetch public item prices and names for cart comparison, price history, wishlist basket, family cart check, giveaway matching, and price target checks (each target at most every 30 minutes while a store page is open).
    - **Sent:** only public item IDs (app, package, or bundle IDs) and a country code. Omits cookies.
 
 4. **`shared.fastly.steamstatic.com`**
-   - **Purpose:** load small game cover images in the wishlist basket when displayed.
+   - **Purpose:** load game cover images in the wishlist basket and in Share as image.
    - **Sent:** standard browser image request for the public asset path returned by Steam.
 
 5. **`store-site-backend-static.ak.epicgames.com`**, **`sections.gog.com`**, and **`gamesdb.gog.com`** (only when you turn on "Free now on Epic and GOG", off by default)
@@ -78,8 +79,9 @@ Farq does not operate a developer server and does not collect analytics. However
 في صفحات متجر ستيم، تقرأ الإضافة:
 - نصوص الأسعار المعروضة، وبيانات العملة، ورمز دولة المتجر، ولغة الصفحة.
 - معرفات الألعاب والحزم الظاهرة في الصفحة أو في سلة المشتريات أو في صفحة قائمة أمنياتك.
-- رصيد محفظة ستيم الظاهر في أعلى صفحة السلة لإخبارك إن كان أقل من إجمالي السلة (لا يُحفظ ولا يُرسل).
+- رصيد محفظة ستيم الظاهر في أعلى المتجر، لعرضه بعملتك، ولإخبارك في صفحة السلة إن كان أقل من الإجمالي (لا يُحفظ ولا يُرسل).
 - عند تفعيل ميزة الإنفاق خلال آخر 30 يومًا اختياريًا من تبويب الميزانية، تقرأ الإضافة معرف حسابك وسجل مشترياتك في `store.steampowered.com` (حتى نحو 6 أشهر سابقة) لحساب المجموع محليًا على جهازك.
+- معرف حسابك في ستيم، لربط بيانات العائلة والعروض المجانية وقائمة الأمنيات والإنفاق بالحساب المسجل. لا يُرسل إلى المطور ولا إلى Epic أو GOG.
 
 داخل تطبيق ستيم فقط (وليس في المتصفحات العادية):
 - يقرأ سكربت على `https://steamloopback.host` (صفحة ستيم الداخلية التي توجد داخل التطبيق فقط) قائمة الألعاب المملوكة والمشارَكة عبر عائلة ستيم، وأسماء المالكين، وعدد النسخ.
@@ -90,16 +92,16 @@ Farq does not operate a developer server and does not collect analytics. However
 ### ما يُحفظ في المتصفح وكيفية حذفه
 
 تحفظ الإضافة بياناتها محليًا في متصفحك ضمن نطاق `store.steampowered.com` وفي ذاكرة الجلسة الخاصة بالإضافة:
-- **التخزين المحلي (`store.steampowered.com`):** تفضيلات العرض، وحالة الإعداد الأولي، ونسخة مؤقتة من أسعار الصرف (تُهمل إذا مضى عليها أكثر من 72 ساعة)، وميزانية سلة قائمة الأمنيات، وحالة تفعيل الإنفاق والحد الشهري، وسجل الأسعار حتى 400 لعبة زرتها (معرف اللعبة، التواريخ، السعر، العملة)، والأسعار المستهدفة حتى 50 لعبة (معرف اللعبة، اسمها، السعر المستهدف، آخر سعر). وبما أن هذا التخزين مرتبط بنطاق متجر ستيم، فقد يكون مشتركًا بين الحسابات في نفس ملف تعريف المتصفح.
-- **تخزين الجلسة للصفحة (`store.steampowered.com`):** ذاكرة مؤقتة لأسعار المناطق (حتى 10 دقائق)، وأسعار المعاينة عند التمرير وأوقات الحد الأقصى للطلبات (حتى 10 دقائق)، وصفوف سجل الإنفاق المحسوبة (التاريخ، النوع، المبلغ، العملة، ومعرف ستيم، وتُحدّث بعد 10 دقائق) طوال جلسة التصفح فقط.
-- **ذاكرة الجلسة للإضافة (`chrome.storage.session`):** تُحفظ في الذاكرة فقط وتُمسح عند إغلاق المتصفح أو تطبيق ستيم. تحتوي على قائمة ألعاب عائلة ستيم وأسماء المالكين وعدد النسخ (داخل تطبيق ستيم فقط)، وقائمة العروض المجانية العامة لمتجري Epic وGOG (عند تفعيل الميزة، وتُحدّث بعد ساعة).
+- **التخزين المحلي (`store.steampowered.com`):** تفضيلات العرض، وحالة الإعداد الأولي، ونسخة مؤقتة من أسعار الصرف (تُهمل إذا مضى عليها أكثر من 72 ساعة)، وميزانية سلة قائمة الأمنيات، وحالة تفعيل الإنفاق والحد الشهري (تُحفظ تحت معرف حسابك في ستيم، ويبقى حتى تستعيد الإعدادات الافتراضية أو تمسح بيانات الموقع)، وسجل الأسعار حتى 400 لعبة زرتها (معرف اللعبة، التواريخ، السعر، العملة)، والأسعار المستهدفة حتى 50 لعبة (معرف اللعبة، اسمها، السعر المستهدف، آخر سعر). وبما أن هذا التخزين مرتبط بنطاق متجر ستيم، فقد يكون مشتركًا بين الحسابات في نفس ملف تعريف المتصفح.
+- **تخزين الجلسة للصفحة (`store.steampowered.com`):** ذاكرة مؤقتة لأسعار المناطق (حتى 10 دقائق)، وأسعار المعاينة عند التمرير وأوقات الحد الأقصى للطلبات (حتى 10 دقائق)، وعملة المتجر لكل دولة (حتى 6 ساعات)، وصفوف سجل الإنفاق المحسوبة (التاريخ، النوع، المبلغ، العملة، ومعرف ستيم، وتُحدّث بعد 10 دقائق) طوال جلسة التصفح فقط.
+- **ذاكرة الجلسة للإضافة (`chrome.storage.session`):** تُحفظ في الذاكرة فقط وتُمسح عند إغلاق المتصفح أو تطبيق ستيم. تحتوي على معرف حسابك في ستيم وقائمة ألعاب عائلة ستيم وأسماء المالكين وعدد النسخ (داخل تطبيق ستيم فقط)، وقائمة العروض المجانية العامة لمتجري Epic وGOG (عند تفعيل الميزة، وتُحدّث بعد ساعة).
 
 لحذف البيانات المحفوظة:
 - استخدم **استعادة الإعدادات الافتراضية** في لوحة الإضافة لمسح التفضيلات وحالة الإعداد وأسعار الصرف المؤقتة وإعدادات الإنفاق وميزانية السلة وذاكرة الجلسة.
 - استخدم **حذف سجل الأسعار والأسعار المستهدفة** في تبويب الميزانية لحذف السجل والأهداف.
-- استخدم **إيقاف ومسح** في قسم الإنفاق لإيقاف الميزة وحذف بياناتها المؤقتة.
+- استخدم **إيقاف وحذف** في قسم الإنفاق لإيقاف الميزة وحذف بياناتها المؤقتة.
 - أغلق المتصفح أو تطبيق ستيم لمسح `chrome.storage.session`.
-- يمكنك أيضًا مسح بيانات موقع `store.steampowered.com` من إعدادات المتصفح أو إزالة الإضافة.
+- يمكنك أيضًا مسح بيانات موقع `store.steampowered.com` من إعدادات المتصفح. إزالة الإضافة وحدها لا تمسح البيانات المحفوظة ضمن هذا الموقع.
 
 ### طلبات الشبكة
 
@@ -111,18 +113,18 @@ Farq does not operate a developer server and does not collect analytics. However
 
 2. **`store.steampowered.com`**
    - `/api/appdetails` و `/api/packagedetails` و `/actions/ajaxresolvebundles`: جلب الأسعار الإقليمية العامة واكتشاف عملة المتجر (باستخدام ثلاثة معرفات ألعاب ثابتة: 220 و620 و1245620). الطلبات الإقليمية الصريحة وطلبات المعاينة عند التمرير (التي قد تشمل حتى 40 لعبة مجاورة ظاهرة لتقليل الطلبات) لا ترسل ملفات تعريف الارتباط وترسل فقط معرفات العناصر ورمز الدولة. وعند عدم توفر رمز الدولة، قد يستخدم طلب سعر المتجر الحالي جلسة ستيم العادية.
-   - `/cart/` و `/dynamicstore/userdata/`: قراءة بيانات السلة الاحتياطية ومعرفات قائمة الأمنيات باستخدام جلسة ستيم العادية لنفس النطاق.
+   - `/cart/` و `/dynamicstore/userdata/`: قراءة بيانات السلة الاحتياطية ومعرفات قائمة الأمنيات، وعند تفعيل "المجاني الحين في Epic وGOG" معرفات الألعاب التي تملكها في ستيم حتى لا تظهر العلامة عليها. تُستخدم جلسة ستيم العادية لنفس النطاق، ولا تُحفظ قائمة ألعابك هذه ولا تُرسل.
    - `/account/history/` و `/account/AjaxLoadMoreHistory/`: تُستخدم فقط عند تفعيل ميزة الإنفاق خلال 30 يومًا، وذلك عبر جلسة ستيم العادية لقراءة سجل المشتريات محليًا.
 
 3. **`api.steampowered.com`** (`/IStoreBrowseService/GetItems/v1/`)
-   - **الغرض:** جلب أسعار العناصر العامة لمقارنة السلة، وسلة قائمة الأمنيات، وفحص الأسعار المستهدفة (بحد أقصى مرة كل 30 دقيقة أثناء فتح صفحة متجر).
+   - **الغرض:** جلب أسعار العناصر العامة وأسمائها لمقارنة السلة، وسجل الأسعار، وسلة قائمة الأمنيات، وفحص ألعاب العائلة في السلة، ومطابقة العروض المجانية، وفحص الأسعار المستهدفة (كل هدف بحد أقصى مرة كل 30 دقيقة أثناء فتح صفحة متجر).
    - **ما يُرسل:** معرفات العناصر العامة ورمز الدولة فقط، دون ملفات تعريف ارتباط.
 
 4. **`shared.fastly.steamstatic.com`**
-   - **الغرض:** تحميل صور أغلفة الألعاب الصغيرة داخل سلة قائمة الأمنيات عند عرضها.
+   - **الغرض:** تحميل صور أغلفة الألعاب في سلة قائمة الأمنيات وفي مشاركة كصورة.
    - **ما يُرسل:** طلب صورة قياسي من المتصفح لمسار الصورة العام الذي يعيده ستيم.
 
-5. **`store-site-backend-static.ak.epicgames.com`** و **`sections.gog.com`** و **`gamesdb.gog.com`** (فقط عند تفعيل ميزة "مجاني الآن على Epic وGOG"، وهي متوقفة افتراضيًا)
+5. **`store-site-backend-static.ak.epicgames.com`** و **`sections.gog.com`** و **`gamesdb.gog.com`** (فقط عند تفعيل ميزة "المجاني الحين في Epic وGOG"، وهي متوقفة افتراضيًا)
    - **الغرض:** جلب القوائم العامة للألعاب المجانية الحالية على متجري Epic وGOG، مع إعادة الطلب بعد ساعة، لعرض شارة على صفحات الألعاب المطابقة في ستيم.
    - **ما يُرسل:** لا ملفات تعريف ارتباط ولا أي قائمة بألعابك. يُرسل فقط رمز الدولة المكون من حرفين، بالإضافة إلى رقم المنتج العام للعبة المجانية في GOG عند الاستعلام من `gamesdb.gog.com`.
 
