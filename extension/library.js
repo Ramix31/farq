@@ -1,0 +1,92 @@
+(function(){
+ if(location.hostname!=='steamloopback.host'||window.__farqReader)return;
+ window.__farqReader=true;
+ let sent='',sentAt=0;
+ let busy=false,owned=[],dlcAccount=null,dlcScan=null,dlcMap=new Map();
+ function collectDlc(appid){
+  return new Promise(resolve=>{
+   if(typeof window.SteamClient?.Apps?.RegisterForAppDetails!=='function')return resolve([]);
+   let settled=false;
+   const done=(list)=>{if(settled)return;settled=true;clearTimeout(t);try{reg?.unregister?.()}catch{}resolve(list)};
+   const t=setTimeout(()=>done([]),1200);
+   let reg;
+   try{
+    reg=window.SteamClient.Apps.RegisterForAppDetails(appid,details=>{
+     const list=(details?.vecDLC||[]).map(d=>({id:Number(d?.unAppID),name:String(d?.strName||'').slice(0,64)})).filter(d=>Number.isSafeInteger(d.id)&&d.id>0);
+     done(list);
+    });
+    if(settled)reg?.unregister?.();
+   }catch{done([])}
+  });
+ }
+ async function sendSnapshot(accountId,games,names){
+  const merged=games.slice();
+  const gameOwner=new Map(games.map(g=>[g[0],g[1]]));
+  for(const [dlcId,[parentId,name]] of dlcMap){
+   const ownerIdx=gameOwner.get(parentId);
+   if(ownerIdx&&!gameOwner.has(dlcId))merged.push([dlcId,ownerIdx,0,name]);
+  }
+  const payload=JSON.stringify({account:String(accountId),games:merged,owned,names});
+  // Unchanged lists are only repeated every ten minutes
+  if(payload===sent&&Date.now()-sentAt<600000)return;
+  sent=payload;sentAt=Date.now();
+  document.dispatchEvent(new CustomEvent('farq-library',{detail:payload}));
+ }
+ async function scanDlcs(accountId,games,names,scan){
+  dlcMap=new Map();
+  let updated=0;
+  for(let i=0;i<games.length;i+=12){
+   if(scan!==dlcScan)return;
+   const batch=games.slice(i,i+12);
+   const results=await Promise.all(batch.map(g=>collectDlc(g[0])));
+   if(scan!==dlcScan)return;
+   for(let j=0;j<batch.length;j++){
+    const parentId=batch[j][0];
+    for(const d of results[j]){
+     if(!dlcMap.has(d.id)){dlcMap.set(d.id,[parentId,d.name]);updated++}
+    }
+   }
+   if(updated&&(i%96===0||i+12>=games.length)){
+    try{await sendSnapshot(accountId,games,names);updated=0}catch{}
+   }
+   await new Promise(r=>setTimeout(r,80));
+  }
+ }
+ async function refresh(){
+  if(busy||window.__farqLibrary)return;
+  busy=true;
+  try{
+   const store=window.appStore;
+   const account=store?.m_cm?.m_steamid;
+   if(!store?.m_bIsInitialized||!account?.GetAccountID())return;
+   const acctId=account.GetAccountID();
+   const owners=[],games=[],mine=[];
+   for(const game of store.allApps){
+    if(!game.BIsBorrowed?.()&&!game.site_license_site_name)mine.push([Number(game.appid),String(game.display_name||'').slice(0,120)]);
+    if(game.app_type!==1||!game.BIsBorrowed?.()||game.site_license_site_name||game.owner_account_id===acctId)continue;
+    const id=Number(game.appid);
+    if(!Number.isSafeInteger(id)||id<1)continue;
+    const owner=game.owner_account_id;
+    let index=owners.indexOf(owner);
+    if(index<0)index=owners.push(owner)-1;
+    games.push([id,index+1,Number(game.number_of_copies)||0,String(game.display_name||'').slice(0,120)]);
+   }
+   const names=owners.map(owner=>{
+    try{return String(window.friendStore?.GetFriendState(owner)?.display_name||'').slice(0,80)}catch{return ''}
+   });
+   const key=acctId+':'+games.map(g=>g[0]).sort((a,b)=>a-b).join(',');
+   if(acctId!==dlcAccount){
+    dlcAccount=acctId;dlcScan=null;dlcMap=new Map();
+   }
+   // Invalidate pending callbacks before awaiting the first snapshot.
+   if(key!==dlcScan?.key)dlcScan=null;
+   owned=mine;
+   await sendSnapshot(acctId,games,names);
+   if(!dlcScan){
+    dlcScan={key};
+    scanDlcs(acctId,games,names,dlcScan).catch(()=>{});
+   }
+  }catch{}finally{busy=false}
+ }
+ setTimeout(refresh,4000);setTimeout(refresh,9000);setInterval(refresh,30000);
+})();
