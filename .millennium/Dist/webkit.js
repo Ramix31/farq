@@ -9,11 +9,13 @@ let fx=null,enabled=true,active=false,busy=false,failed=false,next=0,serial=0,ti
 try{enabled=localStorage.getItem(key)!=="off"}catch{}
 const style=document.createElement('style');
 style.textContent='#scc-options{position:fixed;bottom:14px;right:14px;z-index:500;background:#11364a;color:#a4ffdd;border:1px solid #397d80;border-radius:6px;padding:6px 10px;cursor:pointer;font:600 12px Arial}';
+// Extendium adds a pretend Steam header whose wallet always says 10,00 EUR. Its placeholder profile gives it away.
+const walletBox='#header_wallet_balance:not(#global_header:has(a[href*="/id/76561198000000000/"]) *)';
 // Everything that depends on Steam's markup. Start here when a page changes.
 const sel={
  currency:'meta[itemprop="priceCurrency"],meta[property="product:price:currency"]',
  currencyLoose:'meta[property="og:price:currency"],[data-price-currency],[data-currency-code], [itemprop="priceCurrency"][content]',
- prices:'[data-price-final],.game_area_purchase_game .price,.store_price,.discount_final_price,.game_purchase_price,.game_area_dlc_price,.search_price,#header_wallet_balance',
+ prices:'[data-price-final],.game_area_purchase_game .price,.store_price,.discount_final_price,.game_purchase_price,.game_area_dlc_price,.search_price,'+walletBox,
  skip:'script,style,textarea,input,select,option,form[method="post" i] input,del,s,strike,.discount_original_price,.original_price,.discount_pct,.discount_aria_label,[contenteditable],[hidden],[aria-hidden="true"].original_price',
  purchase:'.game_area_purchase_game',
  purchaseBox:'#game_area_purchase .game_area_purchase_game_wrapper,#game_area_purchase .game_area_purchase_game',
@@ -271,7 +273,7 @@ const credit=item('a','');
 function creditFor(p){const cdn=p==='cdn';credit.textContent=cdn?'Rates by fawazahmed0/exchange-api':'Rates by ExchangeRate-API';credit.href=cdn?'https://github.com/fawazahmed0/exchange-api':'https://www.exchangerate-api.com/'}
 creditFor('');credit.target='_blank';credit.rel='noopener noreferrer';
 const updates=item('details','');
-const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.4.3',updates);
+const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.4.4',updates);
 const policy=item('select','',updates);
 policy.setAttribute('aria-label',tx('طريقة التحديث','Update mode'));
 for(const [v,a,b] of [['notify','تنبيه فقط','Notify only'],['auto','تثبيت تلقائي','Automatic updates'],['manual','فحص يدوي فقط','Manual only']])policy.add(new Option(tx(a,b),v));
@@ -792,7 +794,7 @@ window.addEventListener('resize',stopPreview);
 window.addEventListener('blur',stopPreview);
 function walletGap(){
  if(!active||!enabled||setup||!/^\/cart\/?$/.test(location.pathname)||document.hidden)return false;
- const wallet=document.getElementById('header_wallet_balance');
+ const wallet=document.querySelector(walletBox);
  if(!wallet)return false;
  const balance=parsePrice(clean(wallet.textContent));
  if(!balance)return false;
@@ -1186,7 +1188,7 @@ function findTotal(text){
 }
 async function cartCompare(){
  const list=compareRegions();
- if(!/^\/cart\/?$/.test(location.pathname)||!enabled||setup||!valid()||!fx.rates[target]||(!list.length&&!document.getElementById('header_wallet_balance')&&!limitNow())){detach(cartBox);cartBox=null;cartKey='';return}
+ if(!/^\/cart\/?$/.test(location.pathname)||!enabled||setup||!valid()||!fx.rates[target]||(!list.length&&!document.querySelector(walletBox)&&!limitNow())){detach(cartBox);cartBox=null;cartKey='';return}
  if(cartBusy||window.SSR&&!window.SSR.hydrated)return;
  cartBusy=true;
  try{
