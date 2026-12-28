@@ -15,7 +15,7 @@
 ;(function(){
  if(location.hostname!=='steamloopback.host'||window.__farqLibrary)return;
  window.__farqLibrary=true;
- let busy=false,owned=[],dlcDoneFor='',dlcMap=new Map();
+ let busy=false,owned=[],dlcAccount=null,dlcScan=null,dlcMap=new Map();
  function collectDlc(appid){
   return new Promise(resolve=>{
    if(typeof window.SteamClient?.Apps?.RegisterForAppDetails!=='function')return resolve([]);
@@ -44,16 +44,14 @@
   const payload=JSON.stringify({account:String(accountId),games:merged,owned,names,members});
   await Millennium.callServerMethod('steam-currency-converter','FamilySnapshot',{payload});
  }
- async function scanDlcs(accountId,games,names){
-  const key=String(accountId)+':'+games.length;
-  if(dlcDoneFor===key)return;
-  dlcDoneFor=key;
+ async function scanDlcs(accountId,games,names,scan){
   dlcMap=new Map();
   let updated=0;
   for(let i=0;i<games.length;i+=12){
-   if(dlcDoneFor!==key)return;
+   if(scan!==dlcScan)return;
    const batch=games.slice(i,i+12);
    const results=await Promise.all(batch.map(g=>collectDlc(g[0])));
+   if(scan!==dlcScan)return;
    for(let j=0;j<batch.length;j++){
     const parentId=batch[j][0];
     for(const d of results[j]){
@@ -88,9 +86,18 @@
    const names=owners.map(owner=>{
     try{return String(window.friendStore?.GetFriendState(owner)?.display_name||'').slice(0,80)}catch{return ''}
    });
+   const key=acctId+':'+games.map(g=>g[0]).sort((a,b)=>a-b).join(',');
+   if(acctId!==dlcAccount){
+    dlcAccount=acctId;dlcScan=null;dlcMap=new Map();
+   }
+   // Invalidate pending callbacks before awaiting the first snapshot.
+   if(key!==dlcScan?.key)dlcScan=null;
    owned=mine;
    await sendSnapshot(acctId,games,names);
-   scanDlcs(acctId,games,names).catch(()=>{});
+   if(!dlcScan){
+    dlcScan={key};
+    scanDlcs(acctId,games,names,dlcScan).catch(()=>{});
+   }
   }catch{}finally{busy=false}
  }
  setTimeout(refresh,1500);setTimeout(refresh,6500);setInterval(refresh,30000);

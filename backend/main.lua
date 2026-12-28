@@ -17,7 +17,7 @@ do
   return lib.decode(t)
  end}
 end
-local cached,expiry,retry=nil,0,0
+local cached,expiry,retry,good=nil,0,0,nil
 local function fetch(backup,now)
  local url=backup and "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json" or "https://open.er-api.com/v6/latest/USD"
  local reply=assert(http.get(url,{timeout=5,verify_ssl=true,follow_redirects=false}))
@@ -45,16 +45,25 @@ local function fetch(backup,now)
 end
 function GetRates()
  local now=os.time()
- if cached and now<expiry then return cached end
- if now<retry then return "{}" end
+ -- A time before the last attempt means the PC clock was set back, so the waits no longer count.
+ if cached and now<expiry and now>=good.fetched then return cached end
+ if now<retry and now>=retry-30 then return "{}" end
  local ok,result,n=pcall(fetch,false,now)
  if not ok or n<55 then
   local alt,other,k=pcall(fetch,true,now)
   if alt and (not ok or k>n) then ok,result=true,other end
  end
  if not ok then retry=now+30;log:info("Rates unavailable");return "{}" end
+ local wait=3600
+ if good and good.stamp<=now+3600 and good.stamp>now-259200 then
+  for code in pairs(good.rates) do
+   -- Fewer currencies than before: keep the full list while it is still valid, ask again in 5 minutes.
+   if not result.rates[code] then result=good;result.fetched=now;result.partial=true;wait=300;break end
+  end
+ end
+ good=result
  cached=json.encode(result)
- expiry=math.min(now+3600,result.stamp+259200)
+ expiry=math.min(now+wait,result.stamp+259200)
  log:info("Rates refreshed via "..result.provider)
  return cached
 end
@@ -146,7 +155,7 @@ local function authenticated(body)
  return json.decode(envelope.payload)
 end
 
-local BUILD=39
+local BUILD=40
 local files={".millennium/Dist/index.js",".millennium/Dist/webkit.js","backend/main.lua","plugin.json"}
 local root=M.steam_path().."/millennium/plugins/steam-currency-converter/"
 -- On Linux, Millennium keeps plugins outside the Steam folder. This file knows where it was loaded from.
@@ -277,7 +286,10 @@ local function install(pkg)
  end
  local stamps={}
  for _,n in ipairs(files) do stamps[#stamps+1]=digest(original[n]) end
- store(journal,table.concat(stamps))
+ -- Renamed into place, so a crash never leaves half a journal.
+ store(journal..".tmp",table.concat(stamps))
+ assert(not fs.is_symlink(root..journal) and fs.rename(root..journal..".tmp",root..journal,true))
+ assert(inside(journal))
  local ok=pcall(function()
   for _,n in ipairs(files) do
    local p=root..n
@@ -313,6 +325,7 @@ local function install(pkg)
 end
 local updateVersion,updateBeta
 local pending,installed,last,state=nil,nil,0,"idle"
+local soon=false -- a feed did not answer, ask again after 5 minutes
 local recovered,hadJournal=pcall(recover)
 if not recovered then state="recovery" elseif hadJournal then state="restored" elseif not supported then state="unsupported" end
 local function result()
@@ -320,10 +333,11 @@ local function result()
 end
 -- Beta packages carry a signed beta number, so neither feed can serve the other's package.
 local function fetch(url,beta)
- local received=false
+ local received,missing=false,false
  local ok,pkg=pcall(function()
   local r=http.get(url,{timeout=8})
   received=r~=nil and (r.status==200 or r.status_code==200)
+  missing=r~=nil and (r.status==404 or r.status_code==404)
   assert(received and type(r.body)=="string")
   assert(#r.body<2400000)
   local x=authenticated(r.body)
@@ -331,20 +345,29 @@ local function fetch(url,beta)
   if beta then assert(type(x.beta)=="number" and x.beta>=1 and x.beta<1000 and x.beta%1==0) else assert(x.beta==nil) end
   return x
  end)
- return ok and pkg or nil,received
+ return ok and pkg or nil,received,missing
 end
 local function check(force)
- if not supported or state=="restored" or state=="recovery" or installed or os.time()-last<(force and 30 or state=="offline" and 300 or 21600) then return result() end
+ if not supported or state=="restored" or state=="recovery" or installed then return result() end
+ local passed=os.time()-last -- negative after the PC clock was set back
+ if passed>=0 and passed<(force and 30 or soon and 300 or 21600) then return result() end
  last=os.time()
  local pkg,received=fetch("https://raw.githubusercontent.com/Ramix31/steam-currency-converter/main/updates-v2.json",false)
+ local lost,betaLost=not pkg,false
+ soon=not received
  if betaOn() then
-  local trial=fetch("https://raw.githubusercontent.com/Ramix31/farq/beta/updates-beta.json",true)
+  local trial,answered,missing=fetch("https://raw.githubusercontent.com/Ramix31/farq/beta/updates-beta.json",true)
+  betaLost=not answered and not missing -- 404 means no beta is published
+  soon=soon or betaLost
+  if pending and pending.beta then lost=not trial and not missing end
   if trial and trial.build>(pkg and pkg.build or BUILD) then pkg=trial end
  end
+ -- An update that already passed the signature check stays when its own feed cannot be read.
+ if pending and lost and pending.build>(pkg and pkg.build or BUILD) then pkg=pending end
  pending=nil;updateVersion=nil;updateBeta=nil
  if not pkg then state=received and "rejected" or "offline"
  elseif pkg.build>BUILD then pending=pkg;updateVersion=json.decode(pkg.files["plugin.json"]).version;updateBeta=pkg.beta;state="available"
- else state="current" end
+ else state=betaLost and "offline" or "current" end
  return result()
 end
 local function applyUpdate()
@@ -558,7 +581,7 @@ end
 local function build(steam, dirs)
   local packages = read_packages(steam .. "/appcache/packageinfo.vdf")
   local logins = read_logins(steam .. "/config/loginusers.vdf")
-  local owners, members, borrowed = {}, {}, {}
+  local owners, members, borrowed, partial = {}, {}, {}, false
   for _, id in ipairs(dirs) do
     local dir = steam .. "/userdata/" .. string.format("%.0f", id) .. "/config/"
     local lenders, lent, mine = {}, {}, {}
@@ -577,7 +600,9 @@ local function build(steam, dirs)
       end
     end) end)
     -- An unreadable cache drops that account only
-    if ok then
+    if not ok then
+      partial = true
+    else
       members[id], borrowed[id] = lenders, lent
       for app, o in pairs(mine) do
         owners[app] = owners[app] or {}
@@ -585,7 +610,7 @@ local function build(steam, dirs)
       end
     end
   end
-  return { owners = owners, members = members, borrowed = borrowed, logins = logins }
+  return { owners = owners, members = members, borrowed = borrowed, logins = logins, partial = partial }
 end
 
 local index, stamp
@@ -604,7 +629,7 @@ local function refresh(steam)
     end
   end
   now = table.concat(now, "|")
-  if now ~= stamp then
+  if now ~= stamp or (index.partial and os.time() >= again) then
     if now == failed and os.time() < again then error("unreadable") end
     index, stamp, failed, again = nil, nil, now, os.time() + 60
     index = build(steam, dirs)
@@ -947,5 +972,5 @@ function EpicFree(payload) return answer(payload,epicGiven) end
 function GogFree(payload) return answer(payload,gogGiven) end
 end
 
-return {EpicMatches=EpicMatches,GogMatches=GogMatches,EpicFree=EpicFree,GogFree=GogFree,GetOwners=GetOwners,GetAvatar=GetAvatar,FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,BetaOn=BetaOn,BetaOff=BetaOff,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,RestartSteam=RestartSteam,on_load=function() log:info("Farq 1.4.1 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
+return {EpicMatches=EpicMatches,GogMatches=GogMatches,EpicFree=EpicFree,GogFree=GogFree,GetOwners=GetOwners,GetAvatar=GetAvatar,FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,BetaOn=BetaOn,BetaOff=BetaOff,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,RestartSteam=RestartSteam,on_load=function() log:info("Farq 1.4.2 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
 on_unload=function()end,on_frontend_loaded=function()end,GetRates=GetRates}

@@ -24,7 +24,7 @@ const sel={
 const button=document.createElement('button');
 button.type='button';button.id='scc-options';
 const marked=new Set(),pending=new Set();
-const valid=()=>fx && Date.now()<fx.expires;
+const valid=()=>fx && fx.fetched*1000<=Date.now()+60000 && Date.now()<fx.expires;
 
 const steamIds='USD GBP EUR CHF RUB PLN BRL JPY NOK IDR MYR PHP SGD THB VND KRW TRY UAH MXN CAD AUD NZD CNY INR CLP PEN COP ZAR HKD TWD SAR AED SEK ARS ILS BYN KZT KWD QAR CRC UYU BGN HRK CZK DKK HUF RON'.split(' ');
 // Steam does not charge in these, so they are display currencies only.
@@ -66,6 +66,11 @@ function metadata(){
  }
  return '';
 }
+// Arabic thousands markers are explicit. Steam history is requested in English.
+function kwdGrouped(raw,num,english){
+ return /^\d{1,3}([.,])\d{3}(?:\1\d{3})+$/.test(num)||
+  (/^\d{1,3},\d{3}$/.test(num)&&(raw.includes('٬')||english));
+}
 function parsePrice(raw){
  if(raw.length>85||!/[0-9٠-٩]/.test(raw))return null;
  const t=normalize(raw).replace(/([.,])[-\u2013]{1,2}(?=\D*$)/,'$100');
@@ -84,7 +89,7 @@ function parsePrice(raw){
  let num=m[2],decimals=code==='KWD'?3:2;
  let tail=num.match(/[.,](\d{1,3})$/);
  let fraction='';
- if(tail&&tail[1].length<=decimals){
+ if(tail&&tail[1].length<=decimals&&!(code==='KWD'&&kwdGrouped(raw,num,/^en(?:glish)?$/i.test(rawLanguage)))){
    fraction=tail[1];num=num.slice(0,-tail[0].length);
    if(num.includes(tail[0][0]))return null;
  }
@@ -249,7 +254,7 @@ function design(){
  const side=pos.value==='before'?'before':'after';
  // Long prices wrap inside sale cards instead of stretching them.
  badgeStyle.textContent='.sale_capsule{min-width:0}.sale_capsule .discount_block,.sale_capsule .discount_prices{min-width:0}.sale_capsule .discount_prices:has([data-scc]){flex-wrap:wrap;justify-content:flex-end}.sale_capsule [data-scc]{white-space:normal;text-align:end}[data-scc]:not([data-scc-only])::'+side+'{content:attr(data-scc);direction:ltr;unicode-bidi:isolate;vertical-align:middle;white-space:nowrap;margin:1px 5px;padding:2px 6px;border-radius:4px;font:600 '+size.value+'px/1.4 Arial,sans-serif;display:'+(pos.value==='below'?'block':'inline-block')+';background:'+(light?'#112d35':'#edf6fa')+';color:'+color+'}.giftcard_text[data-scc]::'+side+'{position:absolute;top:13px;right:0;margin:0}'+
-  '[data-scc][data-scc-only]{font-size:0!important}'+['before','after'].map(s=>'[data-scc][data-scc-only='+s+']::'+s+'{content:attr(data-scc);direction:ltr;unicode-bidi:isolate;white-space:nowrap;font-size:var(--scc-size)}').join('')+'[data-scc][data-scc-only][data-scc-cut]::after{text-decoration:line-through}[data-scc][data-scc-two]::before,[data-scc][data-scc-two]::after{white-space:pre;text-align:right;line-height:1.3}[data-scc-two][data-scc-only=before]::before,[data-scc-two][data-scc-only=after]::after{display:inline-block}';
+  '[data-scc][data-scc-only]{font-size:0!important}'+['before','after'].map(s=>'[data-scc][data-scc-only='+s+']::'+s+'{content:attr(data-scc);direction:ltr;unicode-bidi:isolate;white-space:nowrap;font-size:var(--scc-size)}').join('')+'[data-scc][data-scc-only=before][data-scc-cut]::before,[data-scc][data-scc-only=after][data-scc-cut]::after{text-decoration:line-through}[data-scc][data-scc-two]::before,[data-scc][data-scc-two]::after{white-space:pre;text-align:right;line-height:1.3}[data-scc-two][data-scc-only=before]::before,[data-scc-two][data-scc-only=after]::after{display:inline-block}';
 }
 design();
 
@@ -260,7 +265,7 @@ const credit=item('a','');
 function creditFor(p){const cdn=p==='cdn';credit.textContent=cdn?'Rates by fawazahmed0/exchange-api':'Rates by ExchangeRate-API';credit.href=cdn?'https://github.com/fawazahmed0/exchange-api':'https://www.exchangerate-api.com/'}
 creditFor('');credit.target='_blank';credit.rel='noopener noreferrer';
 const updates=item('details','');
-const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.4.1',updates);
+const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.4.2',updates);
 const policy=item('select','',updates);
 policy.setAttribute('aria-label',tx('طريقة التحديث','Update mode'));
 for(const [v,a,b] of [['notify','تنبيه فقط','Notify only'],['auto','تثبيت تلقائي','Automatic updates'],['manual','فحص يدوي فقط','Manual only']])policy.add(new Option(tx(a,b),v));
@@ -324,6 +329,7 @@ async function restartSteam(){
  finally{setTimeout(()=>{restartNow.disabled=false},wait)}
 }
 restartNow.onclick=e=>{if(e.isTrusted)restartSteam()};
+let offlineTimer;
 async function updater(method){
  if(updateBusy)return;
  updateBusy=checkNow.disabled=updateNow.disabled=true;
@@ -332,6 +338,8 @@ async function updater(method){
   let value=await backendCall(method);
   if(value.state==='available'&&storedMode==='auto')value=await backendCall('AutoInstall');
   if(!Object.hasOwn(messages,value.state))throw Error();
+  clearTimeout(offlineTimer);
+  if(value.state==='offline'&&storedMode!=='manual')offlineTimer=setTimeout(scheduledCheck,300000);
   report.textContent=messages[value.state]+(value.updateVersion?' · \u2066'+value.updateVersion+(value.beta?' Beta '+value.beta:'')+'\u2069':'');
   updateNow.hidden=!['available','failed'].includes(value.state);
   updateMark=['blocked','recovery','restored','unsupported'].includes(value.state)?' ⚠':value.state==='installed'?' ↻':!updateNow.hidden?' ↑':'';
@@ -363,7 +371,7 @@ policy.onchange=e=>{if(e.isTrusted)saveMode(policy.value);else policy.value=stor
 checkNow.onclick=()=>updater('CheckUpdates');
 updateNow.onclick=e=>{if(e.isTrusted)updater('InstallUpdate')};
 function scheduledCheck(){
- if(allowed()&&!document.hidden&&!policy.disabled&&storedMode!=='manual')updater('PollUpdates');
+ if(allowed()&&!document.hidden&&!policy.disabled)updater('PollUpdates');
 }
 if(allowed())saveMode();
 setTimeout(scheduledCheck,3500);
@@ -385,7 +393,7 @@ function apply(){
  try{localStorage.setItem(key,enabled?'on':'off');localStorage.setItem('scc-prefs-v1',JSON.stringify({source,target,tint:tint.value,size:size.value,pos:pos.value,digits:decimals.value,second:second.value,region:region.value,regions:extraRegions,badge:badgeMode.value,theme:themeMode.value,watch:watchMode.value,budget:budgetMode.value,alerts:alertMode.value}))}catch{}
  serial++;busy=false;failed=false;errors=0;next=0;clear();observe();
  if(!enabled)fx=null;
- if(enabled&&valid()){next=Math.min(fx.expires,fx.fetched*1000+3600000);rescan()}
+ if(enabled&&valid()){next=Math.min(fx.expires,fx.fetched*1000+(fx.partial?300000:3600000));rescan()}
  sync();status();
 }
 function status(){
@@ -466,7 +474,9 @@ function replace(e){
  const side=['after','before'].find(s=>['none','normal'].includes(getComputedStyle(e,'::'+s).content));
  if(!side||e.childElementCount)return false;
  e.style.setProperty('--scc-size',getComputedStyle(e).fontSize);e.dataset.sccOnly=side;
- if(getComputedStyle(e).textDecorationLine.includes('line-through'))e.dataset.sccCut='';
+ let struck=false;
+ for(let p=e;p&&p!==document.body;p=p.parentElement)if(getComputedStyle(p).textDecorationLine.includes('line-through')){struck=true;break}
+ if(struck)e.dataset.sccCut='';
  return true;
 }
 const ours='#scc-options,#scc-panel,#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket,#scc-limit,#scc-alert,#scc-share,#scc-preview,#scc-gap,#farq-acc-card,.farq-acc-tag,.farq-store-card,.farq-store-tag';
@@ -510,7 +520,13 @@ function mark(e){
  if(value&&value.code!==target&&(!fx.rates[target]||!fx.rates[value.code])){missing=true;value=null}
  const same=value&&value.code===target;
  // The struck price from before a discount only changes together with the new one.
- const swap=value&&!same&&replacing(),old=!!swap&&!e.closest(ours)&&cut(e);
+ const swap=value&&!same&&replacing();
+ let struck=false;
+ if(swap&&!e.closest(ours)){
+   struck=cut(e);
+   if(!struck)for(let p=e.parentElement;p&&p!==document.body;p=p.parentElement)if(getComputedStyle(p).textDecorationLine.includes('line-through')){struck=true;break}
+ }
+ const old=struck;
  if(value===null||same&&badgeMode.value!=='region'||!(old?replace(e):eligible(e))){
    unmark(e);
    return;
@@ -518,7 +534,7 @@ function mark(e){
  const amount=same?value.n:value.n*fx.rates[target]/fx.rates[value.code];
  const rb=regionBadge(e,value);
  if(same&&!rb){unmark(e);return}
- if(swap&&!old)replace(e);
+ if(swap&&!old&&!replace(e)&&!e.hasAttribute(attr)&&!['none','normal'].includes(getComputedStyle(e,'::after').content)){unmark(e);return}
  // The store's own price is only worth repeating when it has been replaced.
  const extra=rb||old||value.code===second.value&&!e.dataset.sccOnly?'':alsoIn(amount);
  const label=rb||(old?'':'≈ ')+money(amount,target)+(extra&&(oneLine.has(e)||e.closest('.game_purchase_action')?' · ':'\n')+extra);
@@ -544,10 +560,12 @@ function mutations(records){
  if(!enabled||!valid())return;
  for(const r of records){
    if(button.contains(r.target)||panel.contains(r.target))continue;
+   const t=r.target.nodeType===1?r.target:r.target.parentElement;
+   if(t&&t.closest(ours))continue;
    if(r.type==='attributes'){if(r.target!==document.body)pending.add(r.target);continue}
    const p=r.type==='characterData'?r.target.parentElement:r.target;
    if(p){inspect(p);if(p.parentElement&&p.parentElement.childElementCount<=3)inspect(p.parentElement)}
-   for(const n of r.addedNodes)if(n.nodeType===1)pending.add(n);
+   for(const n of r.addedNodes)if(n.nodeType===1&&!n.closest(ours))pending.add(n);
    if(location.pathname.startsWith('/cart')&&p&&p!==document.body&&p.childElementCount<8)
      for(const e of p.children)inspect(e);
  }
@@ -586,7 +604,7 @@ function validate(r){
  const rates={};
  for(const c of codes)if(Number.isFinite(r.rates[c])&&r.rates[c]>0&&r.rates[c]<1e9)rates[c]=r.rates[c];
  if(Object.keys(rates).length<2)throw Error();
- return {rates,stamp,expires,fetched:r.fetched,provider:r.provider};
+ return {rates,stamp,expires,fetched:r.fetched,partial:r.partial===true,provider:r.provider};
 }
 async function refresh(){
  if(busy||!enabled||!allowed())return;
@@ -595,8 +613,12 @@ async function refresh(){
  try{
    const r=await Promise.race([request(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error()),13000)})]);
    if(id!==serial||!allowed()||!enabled)return;
-   fx=validate(r);failed=false;errors=0;next=Math.min(fx.expires,Math.max(Date.now()+30000,r.fetched*1000+3600000));
-   try{localStorage.setItem('scc-cache-v1',JSON.stringify({rates:fx.rates,stamp:r.stamp,fetched:fx.fetched,provider:fx.provider}))}catch{}
+   const incoming=validate(r);
+   if(valid()&&Object.keys(fx.rates).some(c=>!incoming.rates[c])){
+    next=Math.min(fx.expires,Date.now()+300000);return;
+   }
+   fx=incoming;failed=false;errors=0;next=Math.min(fx.expires,Math.max(Date.now()+30000,r.fetched*1000+(fx.partial?300000:3600000)));
+   try{localStorage.setItem('scc-cache-v1',JSON.stringify({rates:fx.rates,stamp:r.stamp,fetched:fx.fetched,partial:fx.partial,provider:fx.provider}))}catch{}
    rescan();
  }catch{
    if(id!==serial)return;
@@ -825,6 +847,7 @@ function sync(){
    // Start with the saved rates. refresh() below still asks for new ones.
    if(show&&enabled&&!setup){try{fx=validate(JSON.parse(localStorage.getItem('scc-cache-v1')))}catch{}if(fx)rescan()}
  }
+ if(show&&!(button.isConnected&&panel.isConnected))document.body.append(button,panel); // a page redraw can drop them
  safeTheme();syncTrial();guard('family',familySync,clearFamily);guard('accounts',accSync,clearAcc);guard('stores',storeSync,clearStores);
  guard('history',watchGame,dropWatch);
  guard('basket',basket,dropBasket);
@@ -838,7 +861,7 @@ function sync(){
  }
  if(fx&&!valid()){clear();fx=null;failed=true;next=0}
  status();
- if(Date.now()>=next)refresh();
+ if(Date.now()>=next||next>Date.now()+3600000)refresh();
  if(valid()&&(source==='auto'?!detected&&ambiguous:!marked.size&&!metadata()))lookupStore();
  guard('region',compare,dropRegion);
  guard('cart',cartCompare,dropCart);
@@ -1015,7 +1038,16 @@ async function regionPrice(app,cc,near=[]){
  while(regionCache.size>1000)regionCache.delete(regionCache.keys().next().value);
  return entry.promise;
 }
-function grouped(n,d){return n.toFixed(d).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
+// Round once at display precision. A conversion can land just below a decimal half.
+function roundFixed(n,d){
+ const scale=10**d,x=Math.abs(n)*scale;
+ if(x>=Number.MAX_SAFE_INTEGER/4)return n.toFixed(d);
+ const whole=Math.floor(x),fraction=x-whole;
+ const units=whole+(fraction>=0.5-Math.min(1e-7,x*Number.EPSILON*2)?1:0);
+ const s=String(units).padStart(d+1,'0');
+ return (n<0&&units?'-':'')+(d?s.slice(0,-d)+'.'+s.slice(-d):s);
+}
+function grouped(n,d){return roundFixed(n,d).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
 function money(n,c){return grouped(n,decimals.value==='auto'?digits(c):Number(decimals.value))+' '+c}
 async function compare(){
  const m=location.pathname.match(/^\/app\/(\d+)/);
@@ -1427,7 +1459,7 @@ function amountOf(text){
 }
 const rateOf=(a,b)=>a===b?1:fx?.rates[a]&&fx.rates[b]?fx.rates[b]/fx.rates[a]:0;
 const shown=n=>iso(money(n,target));
-const plain=n=>String(Number(n.toFixed(digits(target))));
+const plain=n=>String(Number(roundFixed(n,digits(target))));
 const usable=()=>active&&enabled&&!setup&&valid()&&!!fx.rates[target];
 function steamId(){
  try{const id=JSON.parse(document.getElementById('application_config')?.getAttribute('data-userinfo')||'{}').steamid;if(id)return String(id)}catch{}
@@ -1477,7 +1509,7 @@ function remember(app,cents,cur){
 }
 const goodTarget=t=>t&&Number.isFinite(t.n)&&t.n>0&&codes.includes(t.code);
 function targets(){const all=read(targetKey);for(const id of Object.keys(all))if(!/^\d+$/.test(id)||!goodTarget(all[id]))delete all[id];return all}
-const reached=(t,cents,cur)=>{const k=rateOf(cur,t.code);const f=10**Math.max(2,digits(t.code));return !!k&&cents>0&&Math.round(cents/100*k*f)<=Math.round(t.n*f)};
+const reached=(t,cents,cur)=>{const k=rateOf(cur,t.code),d=Math.max(2,digits(t.code));return !!k&&cents>0&&Number(roundFixed(cents/100*k,d))<=Number(roundFixed(t.n,d))};
 // Records the latest price. An alert comes back only after Steam's price has changed, not when the exchange rate moves.
 function settle(t,cents,cur){
  t.cents=cents;t.cur=cur;t.at=Date.now();
@@ -1621,10 +1653,38 @@ async function watchGame(){
 function pickBasket(list,budget,mode){
  const fit=list.filter(p=>p.cents<=budget);
  if(mode==='count'){let left=budget;return fit.sort((a,b)=>a.cents-b.cents||b.full-a.full).filter(p=>p.cents<=left&&(left-=p.cents,true))}
- // Knapsack on rounded-up prices, so the total can never pass the budget.
- const step=Math.max(1,budget/20000),cap=Math.floor(budget/step+1e-9),best=new Float64Array(cap+1),took=[];
+ const order=(a,b)=>(b.full-b.cents)-(a.full-a.cents);
+ if(fit.reduce((sum,p)=>sum+p.cents,0)<=budget)return fit.sort(order);
+ // Exact integer weights. Factor out only a common divisor, never round up.
+ const gcd=(a,b)=>b?gcd(b,a%b):a,step=fit.reduce((n,p)=>gcd(n,p.cents),0),cap=Math.floor(budget/step);
+ if(cap>500000||cap*fit.length>20000000){
+  // Bound large searches by the fractional knapsack optimum for each suffix.
+  fit.sort((a,b)=>b.full/b.cents-a.full/a.cents);
+  const costs=[0],gains=[0],chosen=[];
+  for(const p of fit){costs.push(costs.at(-1)+p.cents);gains.push(gains.at(-1)+p.full-p.cents)}
+  let best=0,out=[],i=0,left=budget,gain=0,visits=0,approximate=false;
+  while(true){
+   if(gain>best){best=gain;out=chosen.slice()}
+   if(++visits>200000){approximate=true;break}
+   let lo=i,hi=fit.length;
+   while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(costs[mid]-costs[i]<=left)lo=mid;else hi=mid-1}
+   const p=fit[lo],extra=p?(left-(costs[lo]-costs[i]))*(p.full-p.cents)/p.cents:0;
+   if(i<fit.length&&gain+gains[lo]-gains[i]+extra>=best+0.999999){
+    const item=fit[i++];
+    if(item.cents<=left){chosen.push(i-1);left-=item.cents;gain+=item.full-item.cents}
+    continue;
+   }
+   if(!chosen.length)break;
+   i=chosen.pop()+1;
+   const prev=fit[i-1];left+=prev.cents;gain-=prev.full-prev.cents;
+  }
+  const result=out.map(index=>fit[index]).sort(order);
+  if(approximate)result.approximate=true;
+  return result;
+ }
+ const best=new Float64Array(cap+1),took=[];
  for(const p of fit){
-  const w=Math.max(1,Math.ceil(p.cents/step-1e-9)),gain=p.full-p.cents,mark=new Uint8Array(cap+1);
+  const w=p.cents/step,gain=p.full-p.cents,mark=new Uint8Array(cap+1);
   for(let c=cap;c>=w;c--)if(best[c-w]+gain>best[c]){best[c]=best[c-w]+gain;mark[c]=1}
   took.push([p,w,mark]);
  }
@@ -1664,6 +1724,7 @@ function basket(){
   out.replaceChildren();if(!n)return;
   const picked=pickBasket(list,Math.floor(n*100/k+1e-6),mode),sum=f=>picked.reduce((a,p)=>a+p[f],0);
   if(!picked.length){item('div',tl('ما فيه لعبة مخفّضة بهذا المبلغ. الأرخص','No discounted game fits. Cheapest','Ningún juego rebajado encaja. El más barato','没有符合预算的折扣游戏。最低价')+': '+shown(Math.min(...list.map(p=>p.cents))/100*k),out).className='scc-r-own';return}
+  if(picked.approximate)item('small',tl('التوفير تقديري للقوائم الكبيرة','Large list – savings may not be optimal','Lista grande: ahorro aproximado','列表较大，可能不是最优组合'),out);
   const rows=item('div','',out);rows.className='scc-r-list';
   for(const p of picked.slice(0,12)){
    const r=item('div','',rows);r.className='scc-r-row';
@@ -1694,7 +1755,7 @@ function historyPrice(raw,prefer){
  const fit=[...sets[0]].filter(c=>sets.every(s=>s.has(c))),code=fit.length===1?fit[0]:fit.includes(prefer)?prefer:'';
  if(!code)return null;
  let num=m[2],cents='0';const tail=num.match(/[.,](\d{1,3})$/);
- if(tail&&tail[1].length<=(code==='KWD'?3:2)){cents=tail[1];num=num.slice(0,-tail[0].length)}
+ if(tail&&tail[1].length<=(code==='KWD'?3:2)&&!(code==='KWD'&&kwdGrouped(raw,num,true))){cents=tail[1];num=num.slice(0,-tail[0].length)}
  if(!/^(?:\d+|\d{1,3}(?:[., '’]\d{2,3})*)$/.test(num))return null;
  const n=Number(num.replace(/\D/g,'')+'.'+cents);
  return Number.isFinite(n)?{n,code}:null;
@@ -1742,14 +1803,19 @@ async function loadSpend(){
   const prefer=source!=='auto'?source:detected||metadata()||storeCur||await currencyOf(ownCountry());
   const got=readHistory(doc,prefer),limit=today()-179;
   let cursor=null;try{cursor=JSON.parse(html.match(/g_historyCursor\s*=\s*(\{[^;]*\})\s*;/)?.[1]||'null')}catch{}
+  if(/g_historyCursor\s*=\s*\{/.test(html)&&!cursor)throw Error();
   const session=html.match(/g_sessionID\s*=\s*"([0-9a-f]+)"/i)?.[1];
   for(let i=0;i<5&&cursor&&session&&got.oldest>=limit;i++){
    const body=new URLSearchParams({sessionid:session});for(const [k,v] of Object.entries(cursor))body.set('cursor['+k+']',v);
    const m=await fetch('/account/AjaxLoadMoreHistory/?l=english',{method:'POST',credentials:'same-origin',body});if(!m.ok)throw Error();
-   const j=await m.json();if(!j?.html){cursor=null;break}
+   const j=await m.json();if(!j||j.success===false||j.success===0)throw Error();
+   // Steam's own page also takes an empty reply without a cursor as the end of the list.
+   if(!String(j.html||'').trim()){if(j.cursor)throw Error();cursor=null;break}
    const more=readHistory(new DOMParser().parseFromString('<table>'+j.html+'</table>','text/html'),prefer);
+   if(!Number.isFinite(more.oldest))throw Error();
    got.rows.push(...more.rows);got.unread+=more.unread;got.oldest=Math.min(got.oldest,more.oldest);cursor=j.cursor||null;
   }
+  if(cursor&&got.oldest>=limit&&!Number.isFinite(got.oldest))throw Error();
   if(!spendPref().on||steamId()!==id)return;
   spend={id,at:Date.now(),rows:got.rows.filter(x=>x[0]>=limit),unread:got.unread,from:cursor&&got.oldest>=limit?got.oldest+1:0};
   try{sessionStorage.setItem(spendCache,JSON.stringify(spend))}catch{}
@@ -1779,9 +1845,10 @@ function limitText(){
  if(!total||Math.round(total.n*100)!==cartData.cents||!rateOf(total.code,target))return '';
  const sums=spendSums();if(!sums){if(!document.hidden)loadSpend();return ''}
  const over=sums.periods[0].net+total.n*rateOf(total.code,target)-limit;
+ const warning=(sums.skipped||!sums.periods[0].full?' ('+tl('بعض مشترياتك ما انحسبت','some purchases not counted','algunas compras sin contar','部分消费未计入')+')':'');
  limitOver=over>=.005;
- if(!limitOver)return tl('حدك الشهري: يبقى ','Monthly limit: ','Límite mensual: quedan ','每月上限：剩余 ')+shown(Math.max(0,-over))+tl(' بعد الشراء',' left after this',' tras la compra','（购买后）')+(sums.skipped||!sums.periods[0].full?' ('+tl('بعض مشترياتك ما انحسبت','some purchases not counted','algunas compras sin contar','部分消费未计入')+')':'');
- return tl('هذي العربة تعدّي حدك الشهري بـ ','This cart passes your monthly limit by ','Este carrito supera tu límite mensual en ','此购物车超出每月上限 ')+shown(over);
+ if(!limitOver)return tl('حدك الشهري: يبقى ','Monthly limit: ','Límite mensual: quedan ','每月上限：剩余 ')+shown(Math.max(0,-over))+tl(' بعد الشراء',' left after this',' tras la compra','（购买后）')+warning;
+ return tl('هذي العربة تعدّي حدك الشهري بـ ','This cart passes your monthly limit by ','Este carrito supera tu límite mensual en ','此购物车超出每月上限 ')+shown(over)+warning;
 }
 function cartLimit(){
  const text=limitText(),el=text&&(cartTotal?.isConnected&&clean(cartTotal.textContent)===cartData.text?cartTotal:findTotal(cartData.text));
@@ -1827,6 +1894,7 @@ function drawBudget(){
   if(sums)link(revealed?tl('إخفاء','Hide','Ocultar','隐藏'):tl('إظهار','Show','Mostrar','显示'),sh,()=>{revealed=!revealed;renderBudget()});
   if(!sums)item('p',spendError||tl('جاري القراءة…','Reading…','Leyendo…','读取中…'),sp);
   else{
+   if(!sums.periods[0].full)item('small',tl('سجل آخر 30 يوم غير مكتمل','Last 30 days incomplete','Últimos 30 días incompletos','过去30天记录不完整'),sp);
    const now=sums.periods[0],prev=sums.periods[1],hide=n=>revealed?shown(n):'•••',limit=limitNow(),d=now.net-prev.net;
    item('div',hide(now.net),sp).className='sc-total';
    if(revealed&&prev.full&&Math.abs(d)>=.005)item('small',d<0?tl('أقل بـ ','Down ','Baja ','减少 ')+shown(-d)+tl(' من الـ30 يوم اللي قبلها',' from the 30 days before',' frente a los 30 días anteriores','（较前 30 天）'):tl('أكثر بـ ','Up ','Sube ','增加 ')+shown(d)+tl(' من الـ30 يوم اللي قبلها',' from the 30 days before',' frente a los 30 días anteriores','（较前 30 天）'),sp);
@@ -2121,14 +2189,25 @@ function markFamily(host,id,info,tile){
  const label=familyText(info);
  if(node.getAttribute('aria-label')!==label)node.setAttribute('aria-label',label);
 }
+// Share one DOM walk across badge passes until the next task or an async lookup.
+let familyTargetSnapshot;
 function familyTargets(){
+ if(!familyTargetSnapshot){
+  familyTargetSnapshot=scanFamilyTargets();
+  setTimeout(()=>{familyTargetSnapshot=null},0);
+ }
+ return familyTargetSnapshot;
+}
+// Steam's newer pages arrive as finished HTML that React then takes over. A badge added before that makes React fail (error 418) and redraw the page.
+const taken=e=>!window.SSR||Object.keys(e).some(k=>k.startsWith('__react'))||performance.now()>15000;
+function scanFamilyTargets(){
  const hosts=new Map(),path=location.pathname.match(/^\/app\/(\d+)/);
  const title=document.querySelector('#appHubAppName');
  if(path&&title)hosts.set(title,{id:path[1],tile:false});
  for(const a of document.querySelectorAll('a[href*="/app/"],[data-ds-appid]')){
   if(!a.getClientRects().length||a.closest('#scc-panel,#scc-cart,#scc-region,#scc-preview,#scc-wish,header,footer'))continue;
   const rect=a.getBoundingClientRect();
-  if(rect.bottom< -300||rect.top>innerHeight+400)continue;
+  if(rect.bottom< -300||rect.top>innerHeight+400||!taken(a))continue;
   const id=previewApp(a);
   if(!id||!/^\d+$/.test(id)||path?.[1]===id)continue;
   const text=a.querySelector('.search_name .title,.tab_item_name,.wishlist_row .title');
@@ -2164,7 +2243,8 @@ async function familySync(){
  try{
   if(/^\/cart\/?$/.test(location.pathname))familyCart(epoch).catch(()=>{});
   else if(familyCartKey){familyCartKey='';familyCartIds=[];detach(familyWarning)}
-  const hosts=familyTargets(),now=Date.now();
+  let hosts=familyTargets();
+  const now=Date.now();
   for(const [host,node] of familyNodes)if(hosts.get(host)?.id!==node.dataset.game)removeFamily(host);
   const ids=[...new Set([...familyCartIds,...[...hosts.values()].map(x=>x.id)])];
   const needed=ids.filter(id=>!familyCache.has(id)||familyCache.get(id).until<now).slice(0,500);
@@ -2178,6 +2258,7 @@ async function familySync(){
    if(epoch!==familyEpoch||account!==familyUser())return;
    let reply;try{reply=typeof raw==='string'?JSON.parse(raw):raw}catch{}
    if(!reply?.ready){clearFamily();familyAccount=account;familyNext=Date.now()+3000;return}
+   familyTargetSnapshot=null;hosts=familyTargets();
    for(const id of needed)familyCache.set(id,{info:reply.matches?.[id]||null,until:now+30000});
    if(familyCache.size>1500)for(const id of familyCache.keys()){if(familyCache.size<=1000)break;if(!ids.includes(id))familyCache.delete(id)}
   }
@@ -2265,7 +2346,7 @@ function accCovers(){
  const out=new Map(),here=location.pathname.match(/^\/app\/(\d+)/)?.[1];
  for(const a of document.querySelectorAll('a[href*="/app/"],[data-ds-appid]')){
   const r=a.getBoundingClientRect();
-  if(!r.width||r.bottom<-300||r.top>innerHeight+400||a.closest('#scc-panel,#scc-cart,#scc-region,#scc-preview,#scc-wish,header,footer,#global_header'))continue;
+  if(!r.width||r.bottom<-300||r.top>innerHeight+400||!taken(a)||a.closest('#scc-panel,#scc-cart,#scc-region,#scc-preview,#scc-wish,header,footer,#global_header'))continue;
   const id=previewApp(a);
   if(!/^\d+$/.test(id)||id===here)continue;
   const outer=a.parentElement?.closest('a[href*="/app/"],[data-ds-appid]');
@@ -2460,16 +2541,16 @@ function storeBadge({key,toggle,method,free,owned,long,short,path,color,edge,aft
     const r=await fetch('/dynamicstore/userdata/?t='+Date.now());
     const list=r.ok&&(await r.json()).rgOwnedApps;
     if(began!==epoch||account!==familyUser())return;
-    if(!Array.isArray(list))return;
+    if(!Array.isArray(list))throw new Error("Invalid ownership response");
     storeOwned=new Set(list.map(String));
    }
    next=Date.now()+1500;
    for(const id of needed)cache.set(id,{has:!!reply.matches?.[id]&&!storeOwned.has(id),info:reply.matches?.[id],until:Date.now()+30000});
    if(cache.size>1500)for(const id of cache.keys()){if(cache.size<=1000)break;if(!ids.includes(id)){cache.delete(id);storeNames.delete(id)}}
-  }catch{}
-  if(began!==epoch)return;
+  }catch{}finally{familyTargetSnapshot=null}
+  if(began!==epoch||account!==familyUser())return;
   // The page may have changed during the lookups
-  const has=id=>{const c=cache.get(id);return !!c?.has&&(!free||c.info.stop*1000>Date.now())},now=hosts(),here=app();
+  const has=id=>{const c=cache.get(id);return !!c?.has&&c.until>Date.now()&&(!free||c.info.stop*1000>Date.now())},now=hosts(),here=app();
   for(const host of tags.keys())if(!now.has(host))drop(host);
   for(const [host,id] of now){
    // One badge per cover: a game already in Steam, in the family or on another account keeps that badge
