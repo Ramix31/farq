@@ -17,7 +17,6 @@
 <br><br>
 
 <a href="https://github.com/Ramix31/farq/releases/latest"><img src="https://img.shields.io/badge/download-latest%20release-a4d007?style=for-the-badge&colorA=4c6b22&logo=github&logoColor=white" height="40" alt="Download latest release"></a>
-<a href="https://ko-fi.com/rahk_04"><img src="https://img.shields.io/badge/support-Ko--fi-FF5E5B?style=for-the-badge&colorA=171a21&logo=ko-fi&logoColor=white" height="40" alt="Support on Ko-fi"></a>
 
 <br><br>
 
@@ -195,12 +194,6 @@ Still stuck? [Open an issue](https://github.com/Ramix31/farq/issues/new) with th
 
 Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Currency detection and price comparison use Steam's own store API. Requests for a specific country omit cookies. If the store country is unknown, the current price request may use your Steam session. Cart comparison, the wishlist box and price alerts send item IDs to Steam only. Spending is off by default; when on, it reads your Steam purchase history and adds it up on your PC. Price history and price targets are also stored on your PC only. The Steam Family list is read from your Steam client, kept in memory and never sent. Epic, GOG and other account badges are off by default and read files already on your PC. Free now on Epic and GOG downloads their public giveaway lists and sends only your store country and the number of the GOG game. Exchange-rate providers receive no account or cart data. Update checks download a public file from GitHub and can be set to manual only. Full details are in [PRIVACY.md](PRIVACY.md).
 
-## ☕ Support
-
-The plugin is free and always will be. If it saved you some maths (or some money), you can buy me a coffee:
-
-[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/rahk_04)
-
 ## ⚠️ Disclaimer
 
 - Converted prices are estimates based on daily reference rates. Your bank's rate and fees may differ.
@@ -274,7 +267,6 @@ The plugin is free and always will be. If it saved you some maths (or some money
 4. شغّل ستيم وفعّل الإضافة من إعدادات Millennium.
 5. افتح المتجر واختر عملتك واضغط **حفظ وبدء التحويل**.
 
-إذا استفدت من الإضافة، تقدر تدعمني من <a href="https://ko-fi.com/rahk_04">Ko-fi</a>.
 
 الأسعار المحوّلة تقديرية، وMillennium أداة غير رسمية من Valve فاستخدامه على مسؤوليتك.
 
