@@ -166,6 +166,10 @@ The plugin does not run on login, account details, purchase history and checkout
 
 ## 📥 Install
 
+**Using Steam in your browser?** Get [Farq for Chrome](https://chromewebstore.google.com/detail/gbhafpgbgiojlfhogbcdehpmfaaohnml) from the Chrome Web Store. It does not include the badges for your Epic, GOG and other Steam account libraries.
+
+**In the Steam client:**
+
 1. Install [Millennium](https://steambrew.app/).
 2. Download **Farq-Setup-1.5.0.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
 3. Open the Store, pick your display currency and press **Save and start**.
@@ -266,6 +270,10 @@ The plugin is free and always will be. If it saved you some maths (or some money
 - **حماية إعدادات Millennium**: يحتفظ المثبّت بنسخة احتياطية قبل التعديل. إذا تعذّرت قراءة قائمة الإضافات بأمان، يترك الملف كما هو، وقد تحتاج تفعّل الإضافة يدويًا.
 
 ### طريقة التركيب
+**تفتح متجر ستيم من المتصفح؟** ركّب [نسخة كروم](https://chromewebstore.google.com/detail/gbhafpgbgiojlfhogbcdehpmfaaohnml) من متجر كروم. ما فيها علامات مكتبات Epic وGOG وحسابات ستيم الثانية.
+
+**داخل برنامج ستيم:**
+
 1. ثبّت [Millennium](https://steambrew.app/).
 2. حمّل ملف **Setup** من [آخر إصدار](https://github.com/Ramix31/farq/releases/latest) وافتحه، وهو يركّب الإضافة ويفعّلها ويشغّل ستيم.
 3. افتح المتجر واختر عملتك واضغط **حفظ وبدء التحويل**.
