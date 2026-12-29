@@ -244,7 +244,7 @@ const alertMode=setting('alerts',tl('تنبيه السعر في صفحة الل�
 const budgetMode=setting('budget',tl('تبويب ميزانيتك','Budget tab','Pestaña Gastos','预算标签'),{on:tl('إظهار','Show','Mostrar','显示'),off:tl('إخفاء','Hide','Ocultar','隐藏')},'on');
 const resetButton=item('button',tx('استعادة الإعدادات الافتراضية','Reset settings'),options);
 resetButton.type='button';resetButton.id='scc-reset';
-resetButton.onclick=()=>{familyToggle.checked=true;accToggle.checked=false;resetStores();try{localStorage.removeItem('farq-family-off');localStorage.removeItem('farq-accounts')}catch{}
+resetButton.onclick=()=>{familyToggle.checked=true;accToggle.checked=false;resetStores();try{localStorage.removeItem(boughtKey);localStorage.removeItem('farq-family-off');localStorage.removeItem('farq-accounts')}catch{}
  try{for(const k of [key,'scc-prefs-v1','scc-setup-v1','scc-cache-v1','scc-update-mode',spendKey,'scc-basket-v1','scc-fold-v1'])localStorage.removeItem(k)}catch{}
  wipeSpend();hideBudget();dropWatch();dropBasket();
  stopPreview();previewPrices.clear();regionCache.clear();stock.clear();cacheEpoch++;
@@ -276,7 +276,7 @@ const credit=item('a','');
 function creditFor(p){const cdn=p==='cdn';credit.textContent=cdn?'Rates by fawazahmed0/exchange-api':'Rates by ExchangeRate-API';credit.href=cdn?'https://github.com/fawazahmed0/exchange-api':'https://www.exchangerate-api.com/'}
 creditFor('');credit.target='_blank';credit.rel='noopener noreferrer';
 const updates=item('details','');
-const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.4.5',updates);
+const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.5.0',updates);
 const policy=item('select','',updates);
 policy.setAttribute('aria-label',tx('طريقة التحديث','Update mode'));
 for(const [v,a,b] of [['notify','تنبيه فقط','Notify only'],['auto','تثبيت تلقائي','Automatic updates'],['manual','فحص يدوي فقط','Manual only']])policy.add(new Option(tx(a,b),v));
@@ -506,7 +506,7 @@ function replace(e){
  later(()=>{e.style.setProperty('--scc-size',size);e.dataset.sccOnly=side;if(struck)e.dataset.sccCut=''});
  return true;
 }
-const ours='#scc-options,#scc-panel,#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket,#scc-limit,#scc-alert,#scc-share,#scc-preview,#scc-gap,#farq-acc-card,.farq-acc-tag,.farq-store-card,.farq-store-tag';
+const ours='#scc-options,#scc-panel,#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket,#scc-limit,#scc-alert,#scc-share,#scc-preview,#scc-gap,#farq-bought,#farq-acc-card,.farq-acc-tag,.farq-store-card,.farq-store-tag';
 function eligible(e){
  if(e.closest(ours))return false;
  if(e.closest(sel.skip))return false;
@@ -882,7 +882,7 @@ function sync(){
  guard('history',watchGame,dropWatch);
  guard('basket',basket,dropBasket);
  guard('limit',cartLimit,()=>detach(limitBox));
- guard('alerts',showAlerts,()=>detach(alertBox));
+ guard('alerts',showAlerts,()=>detach(alertBox));guard('bought',boughtSync,()=>detach(boughtBox));
  renderBudget();
  if(!show||!enabled||setup){dropRegion();dropCart();dropWish();return}
  if(valid()&&source==='auto'){
@@ -1171,7 +1171,7 @@ async function storeItems(cc,keys,art=false){
   const found=new Map(((await r.json()).response?.store_items||[]).map(x=>['asb'[x.item_type]+x.id,x]));
   for(const k of part){
    const x=found.get(k),p=x?.success===1&&!x.unvailable_for_country_restriction?x.best_purchase_option:null,cents=Number(p?.final_price_in_cents);
-   stock.set(cc+'|'+k,{until:Date.now()+600000,art,apps:x?.included_appids||[],pack:p?.packageid,name:String(x?.name||'').slice(0,120),cover:x?.assets?.small_capsule&&x.assets.asset_url_format?'https://shared.fastly.steamstatic.com/store_item_assets/'+String(x.assets.asset_url_format).replace('${FILENAME}',()=>x.assets.small_capsule):'',cents:Number.isSafeInteger(cents)&&cents>0?cents:null,full:Number(p?.original_price_in_cents)||cents,off:Number(p?.discount_pct)||0});
+   stock.set(cc+'|'+k,{until:Date.now()+(x?600000:60000),art,apps:x?.included_appids||[],pack:p?.packageid,name:String(x?.name||'').slice(0,120),cover:x?.assets?.small_capsule&&x.assets.asset_url_format?'https://shared.fastly.steamstatic.com/store_item_assets/'+String(x.assets.asset_url_format).replace('${FILENAME}',()=>x.assets.small_capsule):'',cents:Number.isSafeInteger(cents)&&cents>0?cents:null,full:Number(p?.original_price_in_cents)||cents,off:Number(p?.discount_pct)||0});
   }
  };
  // Two at a time, and none after a failure, to stay well under Steam's limits.
@@ -1189,9 +1189,9 @@ function both(cents,c){return iso(money(cents/100,c))+(c===target||!fx.rates[c]?
 
 let cartData=null,cartTotal=null,cartBox=null,cartKey='',cartBusy=false,cartNext=0,cartMiss=0;
 function readCart(data){
- const q=JSON.parse(data.renderContext.queryData).queries.find(q=>q.queryKey[0]==='shopping_cart'&&q.queryKey[1]==='account')?.state?.data;
+ const id=x=>x.packageid?'s'+x.packageid:x.bundleid?'b'+x.bundleid:'',q=JSON.parse(data.renderContext.queryData).queries.find(q=>q.queryKey[0]==='shopping_cart'&&q.queryKey[1]==='account')?.state?.data;
  if(!q)return null;
- return {items:(q.line_items||[]).map(x=>x.packageid?'s'+x.packageid:x.bundleid?'b'+x.bundleid:'').filter(Boolean),text:clean(q.subtotal?.formatted_amount),cents:Number(q.subtotal?.amount_in_cents)||0};
+ return {items:(q.line_items||[]).map(id).filter(Boolean),own:(q.line_items||[]).filter(x=>!x.flags?.is_gift).map(id).filter(Boolean),text:clean(q.subtotal?.formatted_amount),cents:Number(q.subtotal?.amount_in_cents)||0};
 }
 async function fetchCart(){
  const r=await fetch('/cart/',{cache:'no-store'});if(!r.ok)throw Error();
@@ -1412,7 +1412,7 @@ async function shareCanvas({title,image,own,rows}){
  return c;
 }
 function showShare(canvas){
- detach(document.getElementById('scc-share'));
+ document.getElementById('scc-share')?.click(); // closes the one before it
  const back=document.createElement('div');back.id='scc-share';back.dir=ar?'rtl':'ltr';
  const card=item('div','',back);const img=item('img','',card);img.src=canvas.toDataURL('image/png');img.alt='';
  const bar=item('div','',card);
@@ -1430,6 +1430,7 @@ function showShare(canvas){
   }catch{note.textContent=tx('تعذّر النسخ. خذ لقطة للشاشة بـ Win+Shift+S.','Could not copy. Take a screenshot with Win+Shift+S.')}
  };
  document.body.append(back);copy.focus();
+ return {card,bar,copy,canvas:()=>canvas,use:c=>{canvas=c;img.src=c.toDataURL('image/png');note.textContent=''}};
 }
 style.textContent+='#scc-cart{margin:12px 0;box-sizing:border-box;max-width:100%}#scc-wish{margin:12px 0}#scc-cart .scc-r-val{margin-inline-start:auto}.scc-r-full{flex-basis:100%}.scc-w-grid{display:flex;flex-wrap:wrap;gap:8px 36px;margin:6px 0}#scc-wish .scc-w-tag{margin-inline-start:0!important}.scc-r-share{margin-top:8px;padding:5px 12px;border:1px solid #66c0f4;border-radius:4px;background:transparent;color:inherit;font:600 12px Arial,sans-serif;cursor:pointer}.scc-r-share:hover{background:rgba(102,192,244,.2)}.scc-r-share:disabled{opacity:.5}#scc-share{position:fixed;inset:0;z-index:10001;display:flex;align-items:center;justify-content:center;background:#000b;font:14px/1.5 Arial,sans-serif;color:#eef7ff}#scc-share>div{max-width:min(860px,92vw);padding:14px;border-radius:8px;background:#14222f;text-align:center}#scc-share img{display:block;max-width:100%;max-height:74vh;margin:0 auto 12px;border-radius:4px}#scc-share button{margin:0 5px;padding:8px 18px;border:1px solid #45627b;border-radius:5px;background:#20374c;color:#fff;font:600 14px Arial;cursor:pointer}#scc-share p{min-height:21px;margin:8px 0 0}';
 style.textContent+=':is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket){margin:0 0 12px;padding:10px 14px;border-radius:4px;background:linear-gradient(90deg,#1e3a52,#16293b);border-left:3px solid #66c0f4;color:#c7d5e0;font:14px/1.6 "Motiva Sans",Arial,sans-serif}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-price{color:#fff;font-weight:600}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-tag{margin-inline-start:10px;padding:1px 8px;border-radius:3px;font-size:12px;font-weight:600}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .low{background:#4c6b22;color:#beee11}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .high{background:#6b2222;color:#ffb3b3}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .same{background:#3d4450;color:#dfe3e6}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-own{font-size:13px}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-note{font-size:11px;color:#8f98a0}#scc-panel #scc-region-select,#scc-panel #scc-extra-select{width:100%}#scc-extra-regions .scc-r-chips{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 6px;direction:inherit}#scc-extra-regions .scc-r-chip{width:auto;margin:0;padding:3px 8px;font-size:12px;border-radius:12px}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-list{display:flex;flex-direction:column;gap:4px;margin:4px 0 6px}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-top:1px solid rgba(255,255,255,.08)}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-flag,#scc-panel .scc-r-flag{display:inline-block;flex:none;width:22px;height:16px;border-radius:2px;background:center/cover no-repeat;vertical-align:-2px;margin-inline-end:7px;box-shadow:0 0 0 1px rgba(255,255,255,.15)}#scc-panel .scc-r-flag{width:16px;height:12px;vertical-align:-1px;margin-inline-end:5px}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-name .scc-r-flag{margin-inline-end:3px}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-name{display:flex;align-items:center;gap:6px}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-val{display:flex;align-items:center;gap:6px;flex-wrap:wrap}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-best{margin-inline-start:4px;font-size:11px;padding:0 6px}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-muted{opacity:.7;font-size:12px}';
@@ -2638,6 +2639,173 @@ async function storeSync(){
  shopBusy=true;
  try{for(const s of stores)await s.sync(account)}finally{shopBusy=false}
 }
+
+// "Share your new games": remembers what was in the cart, waits until Steam lists it as owned, then draws one picture of it.
+// Only app numbers are kept, on this PC. No price, account name or date is on the picture.
+const boughtKey='farq-bought';
+let boughtBusy=false,boughtNext=0,boughtMiss=0,boughtHere='',boughtLinks=null,boughtItems=null,boughtHid=0,boughtDraw=0;
+// One record for each Steam ID: wait = in the cart and not owned yet, list = the last purchase
+const boughtOf=id=>{const s=id&&read(boughtKey)[id];return s&&typeof s==='object'&&!Array.isArray(s)?s:{}};
+const boughtNow=()=>boughtOf(steamId());
+const boughtPut=(id,s)=>write(boughtKey,{...read(boughtKey),[id]:s});
+const appList=(v,most=5000)=>Array.isArray(v)?v.filter(x=>Number.isSafeInteger(x)&&x>0).slice(0,most):[];
+const newGames=()=>appList(boughtNow().list,300);
+const inCart=()=>/^\/cart\/?$/.test(location.pathname);
+async function ownedApps(){
+ const r=await fetch('/dynamicstore/userdata/?t='+Date.now(),{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error();
+ const list=(await r.json()).rgOwnedApps;if(!Array.isArray(list))throw Error();return new Set(list.map(Number));
+}
+// Moves what arrived from the waiting list to the purchase. Steam can hand over one order in parts.
+function boughtGot(s,owned){
+ const wait=appList(s.wait),got=wait.filter(a=>owned.has(a));if(!got.length)return s;
+ return {...s,wait:wait.filter(a=>!owned.has(a)),when:Date.now(),order:s.at,list:[...new Set([...(s.order===s.at?appList(s.list):[]),...got])],seen:false};
+}
+async function boughtRead(id){
+ // Steam changes the cart without a reload, so other links on the page mean it has to be read again
+ const links=[...new Set([...document.querySelectorAll('a[href*="/app/"],a[href*="/sub/"],a[href*="/bundle/"]')].filter(a=>!a.closest('[id^="scc-"],[id^="farq-"]')).map(a=>a.pathname))].sort().join();
+ if(links===boughtLinks)return;
+ let data;if(boughtItems===null)try{data=readCart(window.SSR)}catch{}
+ if(!data?.items.length){if(boughtItems===null&&!links)return;data=await fetchCart()}
+ if(!data)throw Error();
+ const key=data.own.join();
+ // An empty cart on arrival can be one that was just paid. Emptied while open, it was not.
+ if(key!==(boughtItems||'')){
+  const [look,owned]=await Promise.all([storeItems(ownCountry(),data.own),ownedApps()]);if(steamId()!==id)return;
+  const s=boughtGot(boughtOf(id),owned),wait=[...new Set(data.own.flatMap(k=>look(k)?.apps||[]))].filter(a=>!owned.has(a));
+  if(wait.length||appList(boughtOf(id).wait).length)boughtPut(id,{...s,at:Date.now(),wait,checked:0});
+  if(data.own.some(k=>!look(k)?.apps.length))throw Error();
+ }
+ if(key===boughtItems)boughtNext=performance.now()+Math.min(15000*2**boughtMiss++,600000);else boughtNext=boughtMiss=0;
+ boughtItems=key;boughtLinks=links;
+}
+async function boughtCheck(id){
+ const s=boughtOf(id),now=Date.now(),age=now-s.at;if(!appList(s.wait).length)return;
+ // A cart left alone for a week is no longer a purchase in progress, and neither is what is still missing an hour after the rest came
+ if(!(age<7*DAY)||s.order===s.at&&now-s.when>3600000){boughtPut(id,{...s,wait:[]});return}
+ if(now>=s.checked&&now-s.checked<(age<3600000?60000:1800000))return;
+ const owned=await ownedApps();if(steamId()!==id)return;
+ // Another tab may have changed the record meanwhile
+ boughtPut(id,{...boughtGot(boughtOf(id),owned),checked:Date.now()});boughtMiss=0;boughtOffer();
+}
+async function boughtSync(){
+ boughtOffer();
+ const id=active&&enabled&&!setup&&!document.hidden?steamId():'';if(!id||boughtBusy)return;
+ const cart=inCart(),here=id+cart;if(here!==boughtHere){boughtHere=here;boughtLinks=boughtItems=null;boughtNext=boughtMiss=0}
+ if(performance.now()<boughtNext)return;
+ boughtBusy=true;
+ try{await(cart?boughtRead(id):boughtCheck(id))}
+ // Steam not answering is not a fault: wait longer each time
+ catch{boughtNext=performance.now()+Math.min(15000*2**boughtMiss++,600000)}
+ finally{boughtBusy=false}
+}
+const boughtBox=document.createElement('div');boughtBox.id='farq-bought';boughtBox.dir=ar?'rtl':'ltr';boughtBox.setAttribute('role','status');
+{
+ const go=item('button',tl('شارك ألعابك الجديدة','Share your new games','Comparte tus juegos nuevos','分享你的新游戏'),boughtBox),x=item('button','×',boughtBox);go.type=x.type='button';
+ x.setAttribute('aria-label',tx('إغلاق','Close'));
+ const seen=()=>{const s=boughtNow();boughtHid=s.when;boughtPut(steamId(),{...s,seen:true});boughtOffer()};
+ x.onclick=seen;go.onclick=()=>shareFrom(go,seen);
+}
+const boughtAgain=item('button',tl('شارك آخر مشترياتك','Share your last purchase','Compartir tu última compra','分享上次购买的游戏'),options);boughtAgain.type='button';options.insertBefore(boughtAgain,resetButton);
+boughtAgain.onclick=()=>shareFrom(boughtAgain);
+async function shareFrom(b,done){
+ const name=b.dataset.name||=b.textContent;b.disabled=true;
+ try{await shareBought();b.textContent=name;done?.()}catch{b.textContent=tl('ستيم ما رد. جرّب مرة ثانية','Steam did not answer. Try again','Steam no respondió. Inténtalo de nuevo','Steam 没有响应，请重试')}finally{b.disabled=false}
+}
+function boughtOffer(){
+ const any=newGames().length>0;boughtAgain.hidden=!any;
+ const show=active&&enabled&&!setup&&any&&!boughtNow().seen&&boughtNow().when!==boughtHid&&!alertBox.isConnected&&!inCart();
+ if(show&&!boughtBox.isConnected)document.body.append(boughtBox);else if(!show)detach(boughtBox);
+}
+async function boughtGames(ids){
+ const out=new Map();
+ for(let i=0;i<ids.length;i+=50){
+  const r=await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json='+encodeURIComponent(JSON.stringify({ids:ids.slice(i,i+50).map(appid=>({appid})),context:{language:'english',country_code:ownCountry().toUpperCase()},data_request:{include_assets:true}})),{credentials:'omit'});
+  if(!r.ok)throw Error();
+  for(const x of (await r.json()).response?.store_items||[]){
+   const name=clean(x.name).slice(0,120),a=x.assets||{};if(x.success!==1||!name)continue;
+   const url=f=>f&&a.asset_url_format?'https://shared.fastly.steamstatic.com/store_item_assets/'+String(a.asset_url_format).replace('${FILENAME}',()=>f):'';
+   out.set(x.id,{id:x.id,name,type:x.type,parent:x.related_items?.parent_appid,cover:url(a.library_capsule_2x||a.library_capsule),header:url(a.header)});
+  }
+ }
+ // Add-ons and soundtracks that came with their game are not games of their own
+ return ids.map(id=>out.get(id)).filter(g=>g&&!(g.type&&out.has(g.parent)));
+}
+async function shareBought(){
+ const games=await boughtGames(newGames());if(!games.length)return;
+ const load=async g=>{if(!('pic' in g))g.pic=await loadImage(g.cover)||await loadImage(g.header)};
+ const off=new Set(),view=showShare(document.createElement('canvas'));
+ view.card.classList.add('farq-b-card');
+ const tools=item('div','');tools.className='farq-b-tools';view.bar.before(tools);
+ const list=item('details','',tools);item('summary',tl('الألعاب الظاهرة','Games shown','Juegos visibles','显示的游戏'),list);
+ for(const g of games){const l=item('label','',list),c=item('input','',l);c.type='checkbox';c.checked=true;l.append(' '+g.name);c.onchange=()=>{c.checked?off.delete(g.id):off.add(g.id);if(off.size===games.length){off.delete(g.id);c.checked=true;return}draw()}}
+ if(games.length===1)tools.hidden=true;
+ const save=item('button',tl('حفظ الصورة','Save image','Guardar imagen','保存图片'),view.bar);save.type='button';view.copy.after(save);
+ save.onclick=()=>view.canvas().toBlob(b=>{if(!b)return;const a=document.createElement('a');a.download='farq-new-games.png';a.href=URL.createObjectURL(b);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)},'image/png');
+ async function draw(){
+  const turn=++boughtDraw,all=games.filter(g=>!off.has(g.id));
+  // More than this makes too big a picture
+  const shown=all.slice(0,60);
+  view.copy.disabled=save.disabled=true;
+  await Promise.all(shown.map(load));
+  if(turn!==boughtDraw||!view.card.isConnected)return;
+  view.use(boughtCanvas(shown,all.length));view.copy.disabled=save.disabled=false;if(!view.card.contains(document.activeElement))view.copy.focus();
+ }
+ draw();
+}
+function boughtCanvas(games,total){
+ const n=games.length,W=1600,M=80,c=document.createElement('canvas'),g=c.getContext('2d');
+ const ink='#f1f4f8',soft='#dce4ec',muted='#93a1b1',blue='#5b8bb4',panel='#131820';
+ const font=(s,w=600)=>w+' '+s+'px "Motiva Sans","Segoe UI",Arial,sans-serif',X=(x,w=0)=>ar?W-x-w:x;
+ let H=900;
+ const start=h=>{H=Math.max(H,Math.round(h));c.width=W;c.height=H;g.direction=ar?'rtl':'ltr';g.fillStyle='#0b0e12';g.fillRect(0,0,W,H)};
+ const width=(t,s,w)=>{g.font=font(s,w);return g.measureText(t).width};
+ // Whole words, or single characters where a language has no spaces. Null when it needs a third line.
+ const wrap=(t,s,max,most,w)=>{
+  const out=[''];
+  for(const part of t.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]|[^\s\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+|\s+/g)||[]){
+   const next=out.at(-1)+part;
+   if(width(next.trim(),s,w)<=max)out[out.length-1]=next;
+   else if(!part.trim())continue;
+   else{if(width(part,s,w)>max)return null;if(out.at(-1).trim())out.push(part);else out[out.length-1]=part}
+   if(out.length>most)return null;
+  }
+  return out.map(x=>x.trim());
+ };
+ const fit=(t,max,size,least,most=2,w=600,tall=1e4)=>{
+  for(let s=size;s>=least;s--){
+   let l=wrap(t,s,max,most,w);if(!l||l.length*s*1.25>tall)continue;
+   // Even lines instead of one word left over
+   for(let m=max*.95,x;l.length>1&&(x=wrap(t,s,m,l.length,w));m*=.95)l=x;
+   return {s,l,h:l.length*s*1.25};
+  }
+  let l;while(!(l=wrap(t.trim()+'…',least,max,most,w))&&t.length>1)t=t.slice(0,-1);
+  l||=[t];return {s:least,l,h:l.length*least*1.25};
+ };
+ // y is the top of the text, or its middle with mid
+ const way=t=>/[\u0590-\u08ff]/.test(t)?'rtl':'ltr';
+ const text=(t,x,y,max,size,{least=14,most=2,color=ink,mid=false,end=false,weight=600,tall}={})=>{
+  const f=fit(t,max,size,least,most,weight,tall);g.direction=way(t);g.font=font(f.s,weight);g.fillStyle=color;g.textBaseline='middle';g.textAlign=end===ar?'left':'right';
+  if(mid)y-=f.h/2;f.l.forEach((l,i)=>g.fillText(l,X(x),y+(i+.5)*f.s*1.25));return f.h;
+ };
+ const pic=(i,x,y,w,h)=>{
+  const left=X(x,w);g.save();g.beginPath();g.roundRect(left,y,w,h,6);g.clip();g.fillStyle=panel;g.fillRect(left,y,w,h);
+  if(i){const a=i.naturalWidth/i.naturalHeight,b=w/h,whole=a>1.5&&a<2.6&&b<1,k=whole===a>b?w/i.naturalWidth:h/i.naturalHeight,iw=i.naturalWidth*k,ih=i.naturalHeight*k;g.imageSmoothingQuality='high';g.drawImage(i,left+(w-iw)/2,y+(h-ih)/2,iw,ih)}
+  g.restore();
+ };
+ const mark=y=>{
+  const h=28,k=h/42,w=38*k,left=X(M,w);
+  for(const [p,col] of [[[[0,0],[30,0],[38,8],[9,8],[9,42],[0,42]],ink],[[[13,18],[34,18],[34,26],[20,26]],blue]]){g.fillStyle=col;g.beginPath();for(const [a,b] of p)g.lineTo(left+a*k,y-h/2+b*k);g.fill()}
+  text('Farq',M+w+12,y,200,24,{mid:true});
+ };
+ const count=total>n?tl(n+' من '+total+' لعبة',n+' of '+total+' games',n+' de '+total+' juegos',n+' / '+total+' 款游戏'):lang==='ar'?(n===1?'لعبة وحدة':n===2?'لعبتين':n<11?n+' ألعاب':n+' لعبة'):lang==='zh'?n+' 款游戏':n+(lang==='es'?(n===1?' juego':' juegos'):n===1?' game':' games');
+ const tiles=(cols,w,gap,cap,y,size)=>{for(let i=0;i<n;i+=cols){const row=games.slice(i,i+cols);let x=(W-row.length*w-(row.length-1)*gap)/2;for(const q of row){pic(q.pic,x,y,w,w*1.5);text(q.name,x,y+w*1.5+10,w,size,{color:soft,weight:400,tall:cap-6});x+=w+gap}y+=w*1.5+cap+24}};
+ const cap=66,size=k=>{const r=Math.ceil(n/k);return Math.min((W-2*M-24*(k-1))/k,((640-24*(r-1))/r-cap)/1.5)},half=Math.ceil(n/2),cols=n>12?6:size(n)>size(half)?n:half,rows=Math.ceil(n/cols),w=n>12?204:size(cols),all=rows*(w*1.5+cap)+(rows-1)*24;
+ start(all+260);text(tl('جديد مكتبتي','New in my library','Nuevo en mi biblioteca','库中新游戏'),M,84,W-2*M-260,46,{mid:true,most:1});text(count,W-M,89.5,250,26,{mid:true,end:true,most:1,color:muted,weight:400});mark(H-50);
+ if(n===1){const f=fit(games[0].name,W-2*M-496,72,30,4),fw=Math.max(...f.l.map(l=>width(l,f.s))),x=(W-496-fw)/2;pic(games[0].pic,x,150,426,639);text(games[0].name,x+496,470,W-2*M-496,72,{mid:true,least:30,most:4})}
+ else tiles(cols,w,24,cap,150+(H-260-all)/2,w>200?22:19);
+ return c;
+}
+style.textContent+='#farq-bought{position:fixed;bottom:66px;left:14px;z-index:10000;display:flex;align-items:center;border:1px solid #485d70;border-radius:5px;background:#15181c;color:#e4e8ec;box-shadow:0 6px 24px #0005}#farq-bought button{border:0;background:none;color:inherit;font:600 14px/1.4 "Segoe UI",Tahoma,Arial,sans-serif;padding:11px 14px;cursor:pointer}#farq-bought button+button{font:22px Arial;padding:4px 12px}#farq-bought button:hover{color:#fff;background:#232a32}#scc-share .farq-b-card{box-sizing:border-box;width:min(860px,92vw);max-height:96vh;overflow:auto;background:#15181c}#scc-share .farq-b-card,#scc-share .farq-b-card button{font-family:"Segoe UI",Tahoma,Arial,sans-serif}#scc-share .farq-b-card img{max-height:56vh;min-height:120px}#scc-share .farq-b-tools{margin-bottom:12px;font-size:13px}#scc-share details{margin-top:6px}#scc-share summary{cursor:pointer}#scc-share details label{display:block;text-align:start;padding:3px 0}#scc-share button:disabled{opacity:.5}#scc-share [hidden]{display:none}';
 
 function boot(){
  style.textContent+="#scc-options{position:fixed;bottom:14px;left:14px;right:auto;z-index:10001;box-sizing:border-box;min-height:42px;min-width:42px;padding:10px;border:1px solid #485d70;border-radius:30px;background:#1c242d;color:#afc9df;cursor:pointer;font:600 0/20px \"Segoe UI\",Arial;direction:ltr;display:flex;align-items:center}\n#scc-options:hover,#scc-options:focus-visible{font-size:13px;gap:8px;padding-right:14px}\n#scc-options:before{content:\"\";display:block;width:20px;height:20px;background:currentColor;mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='9 8 48 48'%3E%3Cpath d='M14 11H44L52 19H23V53H14V11ZM27 29H48V37H34L27 29Z'/%3E%3C/svg%3E\") center/contain no-repeat}\n#scc-options.sc-alert:after{position:absolute;content:\"\";right:0;top:0;width:8px;height:8px;background:currentColor;border-radius:50%}\n#scc-panel{--sc-blue:#a4bed5;--sc-line:#34393f;--sc-muted:#a5afba;position:fixed;bottom:66px;left:14px;right:auto;z-index:10002;width:min(382px,calc(100vw - 28px));max-height:calc(100vh - 82px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 19px 14px;border:1px solid #323840;border-radius:5px;background:#15181c;color:#e4e8ec;box-shadow:0 6px 24px #0005;font:14px/1.45 \"Segoe UI\",Tahoma,Arial,sans-serif;font-variant-numeric:tabular-nums;text-align:start;color-scheme:dark}\n#scc-panel,#scc-panel *{box-sizing:border-box}\n#scc-panel [hidden],#scc-panel[hidden]{display:none!important}\n#scc-panel :is(button,input,select){font:inherit;color:inherit;background:transparent;border:0;margin:0;padding:5px 0;cursor:pointer;border-radius:0;min-width:0;max-width:100%}\n#scc-panel :is(input,select){font-size:13px;background-color:#ffffff08;padding:7px;border:1px solid var(--sc-line);width:100%}\n#scc-panel option{background:#1b222a;color:#eef2f8}\n#scc-panel :is(button,a){color:var(--sc-blue)}\n#scc-panel button:hover{color:#fff;text-decoration:underline}\n#scc-panel button:disabled{opacity:.45;cursor:default}\n#scc-panel :focus-visible,#scc-panel .sc-pick:focus-within{outline:1px solid var(--sc-blue);outline-offset:2px}\n#scc-panel :is(.sc-head,.sc-tabs,.sc-line,.sc-foot,.sc-country,.sc-pair,.sc-pair section>div,details label){display:flex;align-items:center;justify-content:space-between;gap:8px}\n#scc-panel .sc-head{height:50px;font-size:16px}\n#scc-panel .sc-head button{font:23px Arial;padding:4px;color:var(--sc-muted)}\n#scc-panel .sc-tabs{justify-content:flex-start;gap:18px;border-bottom:1px solid var(--sc-line)}\n#scc-panel .sc-tabs button{font-size:13px;padding:6px 0 10px;color:var(--sc-muted);border-bottom:2px solid transparent}\n#scc-panel .sc-tabs button[aria-pressed=true]{color:var(--sc-blue);border-bottom-color:currentColor}\n#scc-panel .sc-hero{margin-top:13px}\n#scc-panel small,#scc-panel .sc-pair label,#scc-panel .sc-info{color:var(--sc-muted);font-size:12px}\n#scc-panel .sc-rate{display:flex;align-items:baseline;gap:8px;color:var(--sc-blue);font-size:19px;white-space:nowrap}\n#scc-panel .sc-rate span:first-child{margin-right:auto;font-size:14px;color:var(--sc-muted)}\n#scc-panel .sc-rate b{font-size:40px;letter-spacing:-1px;line-height:1.25;font-weight:600;color:#e4e8ec}\n#scc-panel .sc-pair{gap:18px;align-items:flex-start;margin:11px 0 15px}\n#scc-panel .sc-pair>section{min-width:0;flex:1}\n#scc-panel .sc-pick{position:relative;display:block;min-width:0;font-weight:600}\n#scc-panel .sc-pick>span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}\n#scc-panel .sc-pick select{position:absolute;inset:0;opacity:0;height:100%;width:100%}\n#scc-panel .scc-flag{background-repeat:no-repeat;background-size:20px 14px;background-position:left center;padding-left:27px}\n#scc-panel input[type=search]{border:0;border-bottom:1px solid var(--sc-line);background:transparent;padding:6px 0;font-size:12px;cursor:text}\n#scc-panel .scc-results{max-height:135px;overflow:auto}\n#scc-panel .scc-results button{font-size:12px;text-align:start;width:100%;padding-block:6px}\n#scc-panel .scc-choices button{margin-inline-end:10px}\n#scc-panel .sc-line,#scc-panel .sc-foot{border-top:1px solid var(--sc-line);padding-top:9px;margin:9px 0 4px}\n#scc-panel .sc-line button,#scc-panel .sc-foot{font-size:12px}\n#scc-panel .sc-country{font-size:13px;min-height:32px;direction:ltr}\n#scc-panel .sc-country span:first-child{flex:1}\n#scc-panel[dir=rtl] .sc-country{flex-direction:row-reverse}\n#scc-panel[dir=rtl] .sc-country span:first-child{text-align:right;direction:rtl}\n#scc-panel .sc-country span:nth-child(2){color:var(--sc-muted);font-size:12px;letter-spacing:.6px}\n#scc-panel .sc-country .scc-r-flag{display:block;width:21px;height:14px;margin:0;border-radius:1px;background-size:cover}\n#scc-panel .sc-info{margin:9px 0 0;overflow-wrap:anywhere}\n#scc-panel .sc-foot a{font-size:11px;overflow-wrap:anywhere}\n#scc-panel details{padding:8px 0;background:none}\n#scc-panel details label{padding:9px 0;border-bottom:1px solid var(--sc-line);font-size:13px}\n#scc-panel details :is(select,input){width:55%}\n#scc-panel details>select{width:100%}\n#scc-panel input[type=color]{height:30px;padding:3px}\n#scc-panel details button,#scc-panel #scc-save{display:block;padding:10px 0}\n#scc-panel .scc-r-chips{display:flex;flex-wrap:wrap;gap:8px}\n#scc-panel .scc-r-chip{font-size:12px;padding:5px 0;border:0;background:none}\n#scc-panel p{margin:10px 0}\n@media(max-width:365px){#scc-panel{padding-inline:11px}#scc-panel .sc-tabs{gap:12px}#scc-panel .sc-rate b{font-size:30px}#scc-panel .sc-pair section>div{align-items:start;flex-direction:column-reverse}}\n";

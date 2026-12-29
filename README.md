@@ -107,6 +107,11 @@ Press **Share as image** under a comparison, then **Copy image**, and paste it i
 
 <img src="docs/share.png" width="600" alt="A shareable image comparing Clair Obscur: Expedition 33 prices">
 
+### Share your new games
+After you buy games on Steam, Farq offers one picture with all of them: covers and names, no prices. Press **Copy image** or **Save image**. You can hide any game, and open the picture again from the currency panel with **Share your last purchase**.
+
+<img src="docs/new-games.png" width="600" alt="A picture of five newly bought games with their covers and names">
+
 ### Region prices next to every price
 
 The badge next to a price can show the compare-region price instead of the converted one, on game pages, editions, DLC rows, search and sales:
@@ -162,7 +167,7 @@ The plugin does not run on login, account details, purchase history and checkout
 ## 📥 Install
 
 1. Install [Millennium](https://steambrew.app/).
-2. Download **Farq-Setup-1.4.5.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
+2. Download **Farq-Setup-1.5.0.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
 3. Open the Store, pick your display currency and press **Save and start**.
 
 The Windows installer is not Authenticode-signed, so Windows may show an unknown publisher warning. If you prefer manual installation, use the ZIP below.
@@ -174,7 +179,7 @@ To remove the plugin later, use Windows **Installed apps**.
 
 1. Install [Millennium](https://steambrew.app/).
 2. Close Steam completely (right-click the tray icon, then **Exit**).
-3. Download **Farq-1.4.5.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
+3. Download **Farq-1.5.0.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
 4. Copy the `steam-currency-converter` folder into `Steam/millennium/plugins`, so that you get `plugins/steam-currency-converter/plugin.json`.
 5. Start Steam and enable **Farq** in Millennium's plugin settings.
 6. Open the Store, pick your display currency and press **Save and start**.
