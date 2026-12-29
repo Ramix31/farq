@@ -40,7 +40,8 @@ const displayOnly='OMR BHD JOD IQD EGP MAD DZD TND LYD LBP YER'.split(' ');
 const codes=[...steamIds.filter(c=>!['ILS','HRK','BGN'].includes(c)),...displayOnly];
 const replaced={HRK:'EUR',BGN:'EUR'};
 const aliases=['US$|$','£','€','Fr.|SFr.','₽|руб.|руб','zł','R$','¥|円','kr','Rp|Rp.','RM','₱|P','S$','฿','₫|đ','₩','₺|TL','₴|грн.|грн','Mex$|MX$|$','CDN$|C$|CA$|$','A$|AU$|$','NZ$|$','¥|元|CN¥','₹|Rs.','CLP$|$','S/.|S/','COL$|COP$|$','R','HK$','NT$','SR|ر.س|ر.س.|﷼|⃁','د.إ|د.إ.','kr','ARS$|$','Br','₸|тг|тг.','KD|د.ك','QR|ر.ق','₡','$U|U$|$','Kč','kr','Ft','lei','RO|ر.ع','BD|د.ب','JD|د.أ','ID|د.ع','E£|ج.م','DH|د.م','DA|د.ج','DT|د.ت','LD|د.ل','LL|ل.ل','YR|ر.ي'];
-const normalize=t=>t.normalize("NFKC").replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/٫/g,'.').replace(/٬/g,',').replace(/\s+/g,' ').trim();
+// Plain text needs none of the slow steps
+const normalize=t=>/^[\x00-\x7f]*$/.test(t)?t.replace(/\s+/g,' ').trim():t.normalize("NFKC").replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/٫/g,'.').replace(/٬/g,',').replace(/\s+/g,' ').trim();
 const token=t=>normalize(t).replace(/ /g,'').toUpperCase();
 const marks=new Map();
 codes.forEach((c,i)=>displayOnly.includes(c)||[c,...aliases[i].split('|')].forEach(a=>{
@@ -139,7 +140,8 @@ const translations={"Base game price": ["Precio del juego base", "本体价格"]
 const tx=(a,b)=>ar?a:(translations[b]?.[lang==='es'?0:lang==='zh'?1:-1]||b);
 const tl=(a,e,s,z)=>lang==='ar'?a:lang==='es'?s:lang==='zh'?z:e;
 // The riyal sign is new. Where no font has it, it draws the same empty box as an unassigned code, and SAR stays.
-const riyal=(()=>{try{
+let riyalSeen;
+const riyal=()=>riyalSeen??=(()=>{try{
  const g=document.createElement('canvas').getContext('2d',{willReadFrequently:true});if(!g)return false;
  const draw=t=>{g.clearRect(0,0,40,40);g.font='24px "Motiva Sans","Segoe UI",Arial,sans-serif';g.fillText(t,4,30);return g.getImageData(0,0,40,40).data.join()};
  return draw('\u20c1')!==draw('\u20cf');
@@ -160,9 +162,10 @@ intro.textContent+=' '+tl('يحفظ Farq أسعار الألعاب اللي تف
 function normalizeName(s){
  return s.toLowerCase().normalize('NFKD').replace(/\p{M}|ـ/gu,'').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/(^|\s)ال/g,'$1').trim();
 }
+const namers=['currency','region'].map(type=>['ar','en',lang].map(lang=>new Intl.DisplayNames(lang,{type})));
 const currencies=codes.slice().sort().map(c=>{
- const names=['ar','en',lang].map(lang=>new Intl.DisplayNames(lang,{type:'currency'}).of(c).replace('جنيه لبناني','ليرة لبنانية'));
- const countries=['ar','en',lang].map(lang=>new Intl.DisplayNames(lang,{type:'region'}).of(c.slice(0,2)));
+ const names=namers[0].map(n=>n.of(c).replace('جنيه لبناني','ليرة لبنانية'));
+ const countries=namers[1].map(n=>n.of(c.slice(0,2)));
  const symbol=aliases[codes.indexOf(c)].split('|')[0];
  const title=c+' · '+names[2]+' ('+symbol+')';
  const extra={UAH:'هريفنيا غريفنا هريفنا اوكراني',CNY:'يوان صيني رنمينبي',USD:'دولار امريكي',SAR:'ريال سعودي'}[c]||'';
@@ -331,9 +334,23 @@ function status(){
  refreshCurrencyPanel();
 }
 function rescan(){
- clear();candidates.clear();missing=false;detected='';ambiguous=false;detected=infer();branch(document.body);status()
+ clear();candidates.clear();missing=false;detected='';ambiguous=false;detected=infer();observer.takeRecords();branch(document.body);status()
 }
 
+// Read every price first, then write. Mixing the two makes the browser lay out the whole page again for each price.
+let writes=null;
+const later=f=>{if(writes)writes.push(f);else f()};
+function batch(run){
+ if(writes)return run();
+ writes=[];
+ try{run()}finally{
+  const list=writes,before=list.length?observer.takeRecords():[];writes=null;
+  for(const f of list)try{f()}catch{}
+  // Our own changes only touch attributes and are not news
+  if(list.length)before.push(...observer.takeRecords().filter(r=>r.type!=='attributes'));
+  if(before.length)mutations(before);
+ }
+}
 function clear(){
  for(const e of marked)unmark(e);
  pending.clear();
@@ -363,8 +380,10 @@ function unstack(){
 }
 function unmark(e){
  if(!marked.delete(e))return;
- for(const a of [attr,'data-scc-only','data-scc-cut','data-scc-two'])e.removeAttribute(a);
- e.style.removeProperty('--scc-size');
+ later(()=>{
+  for(const a of [attr,'data-scc-only','data-scc-cut','data-scc-two'])e.removeAttribute(a);
+  e.style.removeProperty('--scc-size');
+ });
 }
 // Replacing keeps Steam's text in the page and only hides it. Pages where money is paid always keep Steam's own price.
 const replacing=()=>pos.value==='replace'&&badgeMode.value==='convert'&&!/^\/(?:cart|steamaccount|digitalgiftcards)(?:\/|$)/i.test(location.pathname);
@@ -374,10 +393,10 @@ function replace(e){
  if(e.hasAttribute(attr)&&e.dataset.sccOnly)return true;
  const side=['after','before'].find(s=>['none','normal'].includes(getComputedStyle(e,'::'+s).content));
  if(!side||e.childElementCount)return false;
- e.style.setProperty('--scc-size',getComputedStyle(e).fontSize);e.dataset.sccOnly=side;
+ const size=getComputedStyle(e).fontSize;
  let struck=false;
  for(let p=e;p&&p!==document.body;p=p.parentElement)if(getComputedStyle(p).textDecorationLine.includes('line-through')){struck=true;break}
- if(struck)e.dataset.sccCut='';
+ later(()=>{e.style.setProperty('--scc-size',size);e.dataset.sccOnly=side;if(struck)e.dataset.sccCut=''});
  return true;
 }
 const ours='#scc-options,#scc-panel,#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket,#scc-limit,#scc-alert,#scc-share,#scc-preview,#scc-gap,.farq-store-card,.farq-store-tag';
@@ -406,7 +425,6 @@ function inspect(e){
  try{mark(e)}catch{unmark(e)}
 }
 function mark(e){
- if(e.closest(ours))return;
  let value=null;
  for(const n of e.childNodes)if(n.nodeType===3){
    const v=parsePrice(n.data);
@@ -418,6 +436,8 @@ function mark(e){
    const text=e.textContent;
    if(text.length<=85&&[...e.childNodes].some(n=>marks.has(token(n.textContent))))value=parsePrice(text);
  }
+ // Most texts with a digit are no price at all
+ if(!value&&!marked.has(e)||e.closest(ours))return;
  if(value&&value.code!==target&&(!fx.rates[target]||!fx.rates[value.code])){missing=true;value=null}
  const same=value&&value.code===target;
  // The struck price from before a discount only changes together with the new one.
@@ -435,13 +455,13 @@ function mark(e){
  const amount=same?value.n:value.n*fx.rates[target]/fx.rates[value.code];
  const rb=regionBadge(e,value);
  if(same&&!rb){unmark(e);return}
- if(swap&&!old&&!replace(e)&&!e.hasAttribute(attr)&&!['none','normal'].includes(getComputedStyle(e,'::after').content)){unmark(e);return}
+ const hidden=swap&&(old||replace(e));
+ if(swap&&!hidden&&!e.hasAttribute(attr)&&!['none','normal'].includes(getComputedStyle(e,'::after').content)){unmark(e);return}
  // The store's own price is only worth repeating when it has been replaced.
- const extra=rb||old||value.code===second.value&&!e.dataset.sccOnly?'':alsoIn(amount);
+ const extra=rb||old||value.code===second.value&&!hidden&&!e.dataset.sccOnly?'':alsoIn(amount);
  const label=rb||(old?'':'≈ ')+money(amount,target)+(extra&&(oneLine.has(e)||e.closest('.game_purchase_action')?' · ':'\n')+extra);
- e.toggleAttribute('data-scc-two',!!extra);
  if(label.includes('\n')){if(!stacked.size)requestAnimationFrame(unstack);stacked.add(e)}
- if(e.getAttribute(attr)!==label)e.setAttribute(attr,label);
+ later(()=>{e.toggleAttribute('data-scc-two',!!extra);if(e.getAttribute(attr)!==label)e.setAttribute(attr,label)});
  marked.add(e);
 }
 function branch(e){
@@ -454,12 +474,12 @@ function branch(e){
   unique.add(parent);
   if(parent.parentElement&&parent.parentElement.childElementCount<=3)unique.add(parent.parentElement);
  }
- for(const el of unique)inspect(el);
+ batch(()=>{for(const el of unique)inspect(el)});
 }
 function mutations(records){
  if(!allowed()){sync();return}
  if(!enabled||!valid())return;
- for(const r of records){
+ batch(()=>{for(const r of records){
    if(button.contains(r.target)||panel.contains(r.target))continue;
    const t=r.target.nodeType===1?r.target:r.target.parentElement;
    if(t&&t.closest(ours))continue;
@@ -469,15 +489,15 @@ function mutations(records){
    for(const n of r.addedNodes)if(n.nodeType===1&&!n.closest(ours))pending.add(n);
    if(location.pathname.startsWith('/cart')&&p&&p!==document.body&&p.childElementCount<8)
      for(const e of p.children)inspect(e);
- }
+ }});
  for(const e of marked)if(!e.isConnected)marked.delete(e);
  if(!timer&&pending.size)timer=setTimeout(()=>{
    timer=0;
-   if(enabled&&allowed()&&valid())for(const e of pending){
+   if(enabled&&allowed()&&valid())batch(()=>{for(const e of pending){
     if(!e.isConnected)continue;
     let p=e.parentElement;while(p&&!pending.has(p))p=p.parentElement;
     if(!p)branch(e);
-   }
+   }});
    pending.clear();status();
  },85);
 }
@@ -511,9 +531,11 @@ async function refresh(){
    if(valid()&&Object.keys(fx.rates).some(c=>!incoming.rates[c])){
     next=Math.min(fx.expires,Date.now()+300000);return;
    }
+   // The saved rates are already on the page. The same numbers need no second pass over it, unless the page's currency was unclear or changed.
+   const same=valid()&&JSON.stringify(fx.rates)===JSON.stringify(incoming.rates);
    fx=incoming;failed=false;errors=0;next=Math.min(fx.expires,Math.max(Date.now()+30000,r.fetched*1000+(fx.partial?300000:3600000)));
    try{localStorage.setItem('scc-cache-v1',JSON.stringify({rates:fx.rates,stamp:r.stamp,fetched:fx.fetched,partial:fx.partial,provider:fx.provider}))}catch{}
-   rescan();
+   if(!same||missing||ambiguous||badgeMode.value==='region'||infer()!==detected)rescan();
  }catch{
    if(id!==serial)return;
    failed=true;
@@ -742,7 +764,7 @@ function sync(){
    if(show&&enabled&&!setup){try{fx=validate(JSON.parse(localStorage.getItem('scc-cache-v1')))}catch{}if(fx)rescan()}
  }
  if(show&&!(button.isConnected&&panel.isConnected))document.body.append(button,panel); // a page redraw can drop them
- safeTheme();syncTrial();if(inSteam)guard('family',familySync,clearFamily);guard('stores',storeSync,clearStores);
+ safeTheme();syncTrial();badges(()=>{if(inSteam)guard('family',familySync,clearFamily);guard('stores',storeSync,clearStores);});
  guard('history',watchGame,dropWatch);
  guard('basket',basket,dropBasket);
  guard('limit',cartLimit,()=>detach(limitBox));
@@ -764,7 +786,7 @@ function sync(){
 }
 
 const regionCodes=['ua','tr','ar','kz','in','br','pl','id','ph','vn','za','mx','cl','co','pe','cn','jp','kr','tw','hk','th','my','sg','au','nz','ca','us','gb','de','no','ch','ae','sa','qa','kw','cr','uy','ru','by'];
-const regionName=c=>{try{return new Intl.DisplayNames([lang],{type:'region'}).of(c.toUpperCase())}catch{return c.toUpperCase()}};
+const regionName=c=>{try{return namers[1][2].of(c.toUpperCase())}catch{return c.toUpperCase()}};
 function regionFlag(cc,parent){
  const f=document.createElement('span');f.className='scc-r-flag';
  f.style.backgroundImage='url('+flags[Object.keys(flags).find(k=>k.slice(0,2)===cc.toUpperCase())]+')';
@@ -942,9 +964,9 @@ function roundFixed(n,d){
  return (n<0&&units?'-':'')+(d?s.slice(0,-d)+'.'+s.slice(-d):s);
 }
 function grouped(n,d){return roundFixed(n,d).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
-function withUnit(text,c){return c==='SAR'&&riyal?'\u20c1 '+text:text+' '+c}
+function withUnit(text,c){return c==='SAR'&&riyal()?'\u20c1 '+text:text+' '+c}
 // The sign goes left of the box in both directions, a code goes after it.
-function boxUnit(label,input){if(target!=='SAR'||!riyal)label.append(' '+target);else if(ar)label.append(' \u20c1');else input.before('\u20c1 ')}
+function boxUnit(label,input){if(target!=='SAR'||!riyal())label.append(' '+target);else if(ar)label.append(' \u20c1');else input.before('\u20c1 ')}
 function money(n,c){return withUnit(grouped(n,decimals.value==='auto'?digits(c):Number(decimals.value)),c)}
 async function compare(){
  const m=location.pathname.match(/^\/app\/(\d+)/);
@@ -2134,6 +2156,12 @@ async function familyCart(epoch){
  const lookup=await storeItems(cc,data.items);
  if(epoch!==familyEpoch||familyCartKey!==key)return;
  familyCartIds=[...new Set(data.items.flatMap(k=>lookup(k).apps.map(String)))];
+}
+// Prices first. The badges measure the page, so they wait until the browser has drawn it anyway.
+let badgeTimer=0;
+function badges(run){
+ if(active&&enabled&&!setup)badgeTimer||=setTimeout(()=>{badgeTimer=0;run()},50);
+ else{clearTimeout(badgeTimer);badgeTimer=0;run()}
 }
 async function familySync(){
  if(!active||!enabled||setup||!familyToggle.checked||document.hidden){

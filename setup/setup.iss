@@ -1,5 +1,5 @@
 ﻿; Build Guard.exe first: csc /target:exe /r:System.Runtime.Serialization.dll Guard.cs
-; Then: ISCC /DPluginVer=1.4.4 setup.iss
+; Then: ISCC /DPluginVer=1.4.5 setup.iss
 #define Plugin "steam-currency-converter"
 [Setup]
 AppId=SteamCurrencyConverterMillennium
