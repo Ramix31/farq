@@ -168,6 +168,8 @@ The plugin does not run on login, account details, purchase history and checkout
 
 **Using Steam in your browser?** Get [Farq for Chrome](https://chromewebstore.google.com/detail/gbhafpgbgiojlfhogbcdehpmfaaohnml) from the Chrome Web Store. It does not include the badges for your Epic, GOG and other Steam account libraries.
 
+**On a Steam Deck in Gaming Mode?** Get [Farq for Steam Deck](steam-deck/README.md), a Decky Loader plugin.
+
 **In the Steam client:**
 
 1. Install [Millennium](https://steambrew.app/).
@@ -271,6 +273,8 @@ The plugin is free and always will be. If it saved you some maths (or some money
 
 ### طريقة التركيب
 **تفتح متجر ستيم من المتصفح؟** ركّب [نسخة كروم](https://chromewebstore.google.com/detail/gbhafpgbgiojlfhogbcdehpmfaaohnml) من متجر كروم. ما فيها علامات مكتبات Epic وGOG وحسابات ستيم الثانية.
+
+**على ستيم ديك في وضع الألعاب؟** ركّب [Farq للستيم ديك](steam-deck/README.md)، وهي إضافة على Decky Loader.
 
 **داخل برنامج ستيم:**
 
