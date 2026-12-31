@@ -60,6 +60,8 @@ Games and DLC owned by someone in your Steam Family are marked across the Store.
 
 ![Games marked as already in the Steam Family library](docs/family.png)
 
+**Games your family wants.** Turn it on under **Appearance** and Farq shows how many people in your Steam Family have a game on their wishlist, so one copy can serve more of you. It only sees public wishlists.
+
 ### Do you already own it somewhere else?
 
 Turn on what you need under **Appearance**, in **Library badges**. All of these are off at first:
@@ -68,7 +70,17 @@ Turn on what you need under **Appearance**, in **Library badges**. All of these 
 - **Your other Steam accounts.** Games owned by another account that has signed in on this PC show that account's name.
 - **Free now on Epic and GOG.** If a game is being given away there, you see it before you pay on Steam, with the date it ends.
 
+Press the color square beside a badge to give it your own color.
+
 A game you already have on Steam or in your Steam Family never gets an Epic or GOG badge. Your libraries are read on your PC and never sent anywhere.
+
+### Deals you don't own
+
+Sale pages get a **Deals you don't own** button above the Farq button. It opens a window with popular, well reviewed games on sale, without the ones in your library, your Steam Family, and on Epic, GOG or your other accounts if you turned those badges on. Pick 50%, 75% or 90% off and more, set a top price, and sort by rating, price or discount. Steam's own page stays as it is, and nothing loads until you use the button. You can turn it off under **Appearance**.
+
+### Free demo tag
+
+Search rows get a **Free demo** tag when a game has one.
 
 ### Set a price, get an alert
 
@@ -106,6 +118,8 @@ The cart page shows what the same cart would cost in each region you picked. It 
 Press **Share as image** under a comparison, then **Copy image**, and paste it into any chat.
 
 <img src="docs/share.png" width="600" alt="A shareable image comparing Clair Obscur: Expedition 33 prices">
+
+To send only the price, press **Copy price** on a game page. It copies the name, your price, the discount and the link.
 
 ### Share your new games
 After you buy games on Steam, Farq offers one picture with all of them: covers and names, no prices. Press **Copy image** or **Save image**. You can hide any game, and open the picture again from the currency panel with **Share your last purchase**.
@@ -173,7 +187,7 @@ The plugin does not run on login, account details, purchase history and checkout
 **In the Steam client:**
 
 1. Install [Millennium](https://steambrew.app/).
-2. Download **Farq-Setup-1.5.0.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
+2. Download **Farq-Setup-1.6.0.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
 3. Open the Store, pick your display currency and press **Save and start**.
 
 The Windows installer is not Authenticode-signed, so Windows may show an unknown publisher warning. If you prefer manual installation, use the ZIP below.
@@ -185,7 +199,7 @@ To remove the plugin later, use Windows **Installed apps**.
 
 1. Install [Millennium](https://steambrew.app/).
 2. Close Steam completely (right-click the tray icon, then **Exit**).
-3. Download **Farq-1.5.0.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
+3. Download **Farq-1.6.0.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
 4. Copy the `steam-currency-converter` folder into `Steam/millennium/plugins`, so that you get `plugins/steam-currency-converter/plugin.json`.
 5. Start Steam and enable **Farq** in Millennium's plugin settings.
 6. Open the Store, pick your display currency and press **Save and start**.
@@ -204,7 +218,7 @@ Still stuck? [Open an issue](https://github.com/Ramix31/farq/issues/new) with th
 
 ## 🔒 Privacy
 
-Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Currency detection and price comparison use Steam's own store API. Requests for a specific country omit cookies. If the store country is unknown, the current price request may use your Steam session. Cart comparison, the wishlist box and price alerts send item IDs to Steam only. Spending is off by default; when on, it reads your Steam purchase history and adds it up on your PC. Price history and price targets are also stored on your PC only. The Steam Family list is read from your Steam client, kept in memory and never sent. Epic, GOG and other account badges are off by default and read files already on your PC. Free now on Epic and GOG downloads their public giveaway lists and sends only your store country and the number of the GOG game. Exchange-rate providers receive no account or cart data. Update checks download a public file from GitHub and can be set to manual only. Full details are in [PRIVACY.md](PRIVACY.md).
+Daily reference rates come from [ExchangeRate-API](https://www.exchangerate-api.com/), with [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) as a backup. Currency detection and price comparison use Steam's own store API. Requests for a specific country omit cookies. If the store country is unknown, the current price request may use your Steam session. Cart comparison, the wishlist box and price alerts send item IDs to Steam only. Spending is off by default; when on, it reads your Steam purchase history and adds it up on your PC. Price history and price targets are also stored on your PC only. Your library and the Steam Family list are read from your Steam client, kept in memory and never sent. One exception, off by default: Games your family wants asks Steam itself for each family member's public wishlist, using their Steam ID. Epic, GOG and other account badges are off by default and read files already on your PC. Free now on Epic and GOG downloads their public giveaway lists and sends only your store country and the number of the GOG game. Exchange-rate providers receive no account or cart data. Update checks download a public file from GitHub and can be set to manual only. Full details are in [PRIVACY.md](PRIVACY.md).
 
 ## ☕ Support
 
@@ -236,6 +250,11 @@ The plugin is free and always will be. If it saved you some maths (or some money
 - علامة على الألعاب اللي عندك في Epic أو GOG أو في حساب ستيم ثاني على جهازك. مقفلة لين تفعّلها.
 - المجاني الحين: إذا كانت اللعبة توزع مجانا على Epic أو GOG تعرف قبل ما تدفع، مع موعد نهاية العرض. مقفلة لين تفعّلها.
 - قارن سعر اللعبة في 5 مناطق كحد أقصى من أصل 39، وشوف إذا كان متجرك هو الأرخص.
+- عروض ما تملكها: زر في صفحات التخفيضات يفتح نافذة بأشهر الألعاب المخفّضة وتقييمها زين، بدون اللي عندك. تحدد الخصم وأعلى سعر، وترتبها بالتقييم أو السعر أو الخصم.
+- علامة "نسخة تجريبية" في البحث.
+- لون كل علامة على ذوقك من تخصيص العرض.
+- ألعاب تبيها عائلتك: تعرف كم واحد من عائلتك حاط اللعبة في أمنياته، إذا كانت قائمته عامة. مقفلة لين تفعّلها.
+- نسخ السعر كنص مع الخصم والرابط من صفحة اللعبة.
 - سجل للأسعار اللي شفتها في صفحة كل لعبة.
 - تنبيه إذا وصلت اللعبة للسعر اللي تبيه، وتقدر تقفله من الإعدادات.
 - مرر الماوس على أي لعبة وشوف سعرها في مناطقك.

@@ -2,9 +2,18 @@
 "use strict";
 if(location.origin!=="https://store.steampowered.com" || window.top!==window.self || window.__steamCurrencyConverter)return;
 window.__steamCurrencyConverter=true;
+let backendLine=Promise.resolve();
+function inTurn(run){
+ // The 20 s start when the call does, not while it waits in line
+ let t,late;const limit=new Promise(done=>{late=done});
+ const r=backendLine.then(()=>{t=setTimeout(late,20000);return run()});
+ backendLine=Promise.race([r,limit]).catch(()=>{}).finally(()=>clearTimeout(t));
+ return r;
+}
+const askBackend=(method,args)=>inTurn(()=>Millennium.callServerMethod('steam-currency-converter',method,args));
 const detach=e=>{if(e?.parentNode)e.parentNode.removeChild(e)};
 const key="scc-enabled",attr="data-scc";
-const allowed=()=>/^\/(?:$|(?:app|sub|bundle|cart|search|wishlist|category|genre|specials|sale|curator|publisher|developer|explore|charts|franchise|tags|dlc|news|recommended|games|free|popular|dlcforyou|greatondeck|personalcalendar|recommender|communityrecommendations|vr|demos|macos|linux|software|soundtracks|controller|remoteplay_hub|pccafe|adultonly|steamawards|curators|upcoming|bundlelist|steamaccount\/addfunds|digitalgiftcards)(?:\/|$))/i.test(location.pathname);
+const allowed=()=>/^\/(?:$|(?:app|sub|bundle|cart|search|wishlist|category|genre|specials|sale|curator|publisher|developer|explore|charts|franchise|tags|dlc|news|recommended|games|free|popular|dlcforyou|greatondeck|hardware|personalcalendar|recommender|communityrecommendations|vr|demos|macos|linux|software|soundtracks|controller|remoteplay_hub|pccafe|adultonly|steamawards|curators|upcoming|bundlelist|steamaccount\/addfunds|digitalgiftcards)(?:\/|$))/i.test(location.pathname);
 let fx=null,enabled=true,active=false,busy=false,failed=false,next=0,serial=0,timer,errors=0;
 try{enabled=localStorage.getItem(key)!=="off"}catch{}
 const style=document.createElement('style');
@@ -244,7 +253,8 @@ const alertMode=setting('alerts',tl('تنبيه السعر في صفحة الل�
 const budgetMode=setting('budget',tl('تبويب ميزانيتك','Budget tab','Pestaña Gastos','预算标签'),{on:tl('إظهار','Show','Mostrar','显示'),off:tl('إخفاء','Hide','Ocultar','隐藏')},'on');
 const resetButton=item('button',tx('استعادة الإعدادات الافتراضية','Reset settings'),options);
 resetButton.type='button';resetButton.id='scc-reset';
-resetButton.onclick=()=>{familyToggle.checked=true;accToggle.checked=false;resetStores();try{localStorage.removeItem(boughtKey);localStorage.removeItem('farq-family-off');localStorage.removeItem('farq-accounts')}catch{}
+resetButton.onclick=()=>{familyToggle.checked=true;accToggle.checked=false;resetStores();resetDemo();resetWants();resetDeals();resetTagColors();try{localStorage.removeItem(boughtKey);localStorage.removeItem('farq-family-off');localStorage.removeItem('farq-accounts')}catch{}
+ unsaved.clear();
  try{for(const k of [key,'scc-prefs-v1','scc-setup-v1','scc-cache-v1','scc-update-mode',spendKey,'scc-basket-v1','scc-fold-v1'])localStorage.removeItem(k)}catch{}
  wipeSpend();hideBudget();dropWatch();dropBasket();
  stopPreview();previewPrices.clear();regionCache.clear();stock.clear();cacheEpoch++;
@@ -276,7 +286,7 @@ const credit=item('a','');
 function creditFor(p){const cdn=p==='cdn';credit.textContent=cdn?'Rates by fawazahmed0/exchange-api':'Rates by ExchangeRate-API';credit.href=cdn?'https://github.com/fawazahmed0/exchange-api':'https://www.exchangerate-api.com/'}
 creditFor('');credit.target='_blank';credit.rel='noopener noreferrer';
 const updates=item('details','');
-const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.5.0',updates);
+const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.6.0',updates);
 const policy=item('select','',updates);
 policy.setAttribute('aria-label',tx('طريقة التحديث','Update mode'));
 for(const [v,a,b] of [['notify','تنبيه فقط','Notify only'],['auto','تثبيت تلقائي','Automatic updates'],['manual','فحص يدوي فقط','Manual only']])policy.add(new Option(tx(a,b),v));
@@ -304,7 +314,7 @@ const messages={
  failed:tx('تعذر التثبيت. تحقق من صلاحيات المجلد.','Install failed. Check folder permissions.')
 };
 async function backendCall(name){
- const r=await MILLENNIUM_API.callable((m,args)=>Millennium.callServerMethod('steam-currency-converter',m,args),name)();
+ const r=await MILLENNIUM_API.callable((m,args)=>askBackend(m,args),name)();
  return typeof r==='string'?JSON.parse(r.trim().startsWith('{')?r:atob(r)):r;
 }
 let openUpdates=()=>{updates.open=true};
@@ -506,7 +516,7 @@ function replace(e){
  later(()=>{e.style.setProperty('--scc-size',size);e.dataset.sccOnly=side;if(struck)e.dataset.sccCut=''});
  return true;
 }
-const ours='#scc-options,#scc-panel,#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket,#scc-limit,#scc-alert,#scc-share,#scc-preview,#scc-gap,#farq-bought,#farq-acc-card,.farq-acc-tag,.farq-store-card,.farq-store-tag';
+const ours='#scc-options,#scc-panel,#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket,#scc-limit,#scc-alert,#scc-share,#scc-preview,#scc-gap,#farq-bought,#farq-acc-card,.farq-acc-tag,.farq-store-card,.farq-store-tag,.farq-demo,.farq-wants,#farq-deals,#farq-deals-open';
 function eligible(e){
  if(e.closest(ours))return false;
  if(e.closest(sel.skip))return false;
@@ -543,12 +553,18 @@ function mark(e){
    const text=e.textContent;
    if(text.length<=85&&[...e.childNodes].some(n=>marks.has(token(n.textContent))))value=parsePrice(text);
  }
+ // "Under 30 SR" on headings and buttons: the price is one or two words of a short text
+ const phrase=!value&&e.matches('.underten h2,.btnv6_white_transparent>span')&&e.textContent.length<=40;
+ if(phrase){
+  const w=e.textContent.trim().split(/\s+/),i=w.findIndex(x=>/[0-9٠-٩]/.test(x));
+  if(i>=0)value=parsePrice(w.slice(i,i+2).join(' '))||parsePrice(w.slice(Math.max(0,i-1),i+1).join(' '))||parsePrice(w[i]);
+ }
  // Most texts with a digit are no price at all
  if(!value&&!marked.has(e)||e.closest(ours))return;
  if(value&&value.code!==target&&(!fx.rates[target]||!fx.rates[value.code])){missing=true;value=null}
  const same=value&&value.code===target;
  // The struck price from before a discount only changes together with the new one.
- const swap=value&&!same&&replacing();
+ const swap=value&&!phrase&&!same&&replacing();
  let struck=false;
  if(swap&&!e.closest(ours)){
    struck=cut(e);
@@ -616,13 +632,13 @@ function observe(){
 async function request(){
  let r;
  try{
-  const msg=await MILLENNIUM_BACKEND_IPC.postMessage(0,{pluginName:"steam-currency-converter",methodName:"GetRates",argumentList:[]});
+  const msg=await inTurn(()=>MILLENNIUM_BACKEND_IPC.postMessage(0,{pluginName:"steam-currency-converter",methodName:"GetRates",argumentList:[]}));
   r=msg.returnValue;
   if(typeof r==='string'&&!r.trim().startsWith('{'))r=atob(r);
   if(!r)throw Error();
  }catch{
   if(!allowed()||!enabled)throw Error();
-  r=await MILLENNIUM_API.callable((method,args)=>Millennium.callServerMethod('steam-currency-converter',method,args),'GetRates')();
+  r=await MILLENNIUM_API.callable((method,args)=>askBackend(method,args),'GetRates')();
  }
  return typeof r==='string'?JSON.parse(r):r;
 }
@@ -770,7 +786,7 @@ function beginPreview(a){
      r.state==='waiting'?tx('انتظار','Waiting'):tx('جاري التحميل…','Loading…');
     regionFlag(r.cc,item('div',regionName(r.cc)+' · '+text,preview));
    }
-   if(seconds)item('small',tx('حد الطلبات · إعادة المحاولة خلال '+seconds+' ث','Request limit · retrying in '+seconds+'s'),preview);
+   if(seconds)item('small',tl('حد الطلبات · إعادة المحاولة خلال '+seconds+' ث','Request limit · retrying in '+seconds+'s','Límite de solicitudes · reintento en '+seconds+' s','请求受限 · '+seconds+' 秒后重试'),preview);
    if(!preview.isConnected){document.body.append(preview);preview.showPopover?.()}
    placePreview();
   }
@@ -878,7 +894,7 @@ function sync(){
    if(show&&enabled&&!setup){try{fx=validate(JSON.parse(localStorage.getItem('scc-cache-v1')))}catch{}if(fx)rescan()}
  }
  if(show&&!(button.isConnected&&panel.isConnected))document.body.append(button,panel); // a page redraw can drop them
- safeTheme();syncTrial();badges(()=>{guard('family',familySync,clearFamily);guard('accounts',accSync,clearAcc);guard('stores',storeSync,clearStores);});
+ safeTheme();syncTrial();badges(()=>{guard('family',familySync,clearFamily);guard('accounts',accSync,clearAcc);guard('stores',storeSync,clearStores);guard('demo',demoSync,clearDemo);guard('wants',wantsSync,clearWants);guard('deals',dealsSync,clearDeals);});
  guard('history',watchGame,dropWatch);
  guard('basket',basket,dropBasket);
  guard('limit',cartLimit,()=>detach(limitBox));
@@ -957,8 +973,17 @@ function regionId(e){
  if(/^\d+$/.test(bundle||''))return 'b'+bundle;
  const sub=e.closest(sel.purchase)?.querySelector('input[name="subid"]')?.value;
  if(/^\d+$/.test(sub||''))return 's'+sub;
- const app=e.closest('[data-ds-appid]')?.getAttribute('data-ds-appid');
- return /^\d+$/.test(app||'')?'a'+app:'';
+ // An edition in search names both its package and its game. Its price is the package's.
+ const row=e.closest('[data-ds-packageid],[data-ds-appid]'),pack=row?.getAttribute('data-ds-packageid'),app=row?.getAttribute('data-ds-appid');
+ if(/^\d+$/.test(pack||''))return 's'+pack;
+ if(/^\d+$/.test(app||''))return 'a'+app;
+ // Steam's newer pages have only links. A card that also leads to a package or bundle does not say whose price it is.
+ if(/^\/(app|sub|bundle|cart)\//.test(location.pathname+'/')||e.closest('header,#global_header'))return '';
+ for(let p=e.closest('a[href]')||e.parentElement,i=0;p&&i<12;p=p.parentElement,i++){
+  const found=new Set([p,...p.querySelectorAll('a[href]')].map(a=>a.getAttribute('href')?.match(/^(?:https:\/\/store\.steampowered\.com)?\/(app|sub|bundle)\/(\d+)/)).filter(Boolean).map(m=>m[1][0]+m[2]));
+  if(found.size)return found.size===1&&[...found][0][0]==='a'?[...found][0]:'';
+ }
+ return '';
 }
 function regionBadge(e,value){
  const cc=region.value;
@@ -1129,7 +1154,7 @@ async function compare(){
 box.dir=ar?'rtl':'ltr';box.dataset.ready='1';
  const top=item('div','',box),grid=item('div','',top);top.className='scc-w-top';grid.className='scc-w-grid';
  const tagOf=(val,parent)=>{if(a){const d=(val-a)/a*100;item('span',Math.abs(d)<5?'=':iso((d<0?'-':'+')+Math.round(Math.abs(d))+'%'),parent).className='scc-r-tag '+(Math.abs(d)<5?'same':d<0?'low':'high')}};
- gameCell(tx('سعرك','Your price'),!own?tx('غير متوفرة','Not sold'):a===null?iso(own.final_formatted):iso(money(a,target)),grid,own&&iso(own.final_formatted));
+ gameCell(tx('سعرك','Your price'),ownRes.status==='rejected'?tx('تعذّر الجلب','Unavailable'):!own?tx('غير متوفرة','Not sold'):a===null?iso(own.final_formatted):iso(money(a,target)),grid,own&&iso(own.final_formatted));
  if(bestVal!==null){
   const best=rows.find(r=>r.val===bestVal),c=gameCell(tl('أرخص منطقة','Cheapest region','Región más barata','最低价地区'),ownBest?tl('منطقتك','Yours','La tuya','你的地区'):iso(money(bestVal,target)),grid,ownBest?'':regionName(best.cc));c.classList.add('scc-g-best');
   if(!ownBest){regionFlag(best.cc,c.lastChild);tagOf(bestVal,c)}
@@ -1152,6 +1177,8 @@ box.dir=ar?'rtl':'ltr';box.dataset.ready='1';
  const label=p=>p.currency===target||!fx.rates[p.currency]?iso(p.final_formatted):iso(p.final_formatted)+' ≈ '+iso(money(conv(p),target));
  shareButton(end,{...cover(),own:a?{cc:ownCc,text:label(own),best:ownBest}:null,rows:rows.filter(r=>r.status==='ok').map(r=>({cc:r.cc,text:label(r.price),d:a?(r.val-a)/a*100:undefined,best:!ownBest&&r.val===bestVal}))});
  regionDone=true;joinGame(anchor);
+ // Your own price did not load: build the box again in a minute
+ if(ownRes.status==='rejected')setTimeout(()=>{if(regionKey===key)regionKey=''},60000);
 }
 function clean(t){return (t||'').replace(/\s+/g,' ').trim()}
 const iso=t=>'\u2066'+t+'\u2069';
@@ -1462,7 +1489,7 @@ function themeCss(){
  const soft='rgba(127,127,127,.16)',line='rgba(127,127,127,.35)';
  return `:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket){background:${surface}!important;color:${text}!important;border-left-color:${accent}!important}
 :is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-price{color:${text}!important}:is(#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket) .scc-r-note{color:${text}!important;opacity:.65}
-:is(#scc-wish,#scc-region,#scc-cart) .scc-w-open,:is(#scc-region,#scc-cart) .scc-r-share,#scc-cart .scc-c-foot>div{color:${ink}!important}
+:is(#scc-wish,#scc-region,#scc-cart) .scc-w-open,.scc-w-top>.scc-copy,:is(#scc-region,#scc-cart) .scc-r-share,#scc-cart .scc-c-foot>div{color:${ink}!important}
 #scc-panel{--sc-line:${line};--sc-blue:${ink};--sc-muted:${text};background:${surface}!important;color:${text}!important;border-color:${line}!important;border-top-color:${accent}!important}
 #scc-panel b,#scc-panel p,#scc-panel label,#scc-panel div{color:${text}!important}#scc-panel strong,#scc-panel summary,#scc-panel a{color:${ink}!important}
 #scc-panel select,#scc-panel input{background-color:${soft}!important;color:${text}!important;border-color:${line}!important}
@@ -1478,8 +1505,10 @@ function theme(){
 }
 // ---- Budget tools: spending, price history, price targets, best basket, sale dates ----
 const DAY=86400000;
-const read=k=>{try{const v=JSON.parse(localStorage.getItem(k));return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}};
-const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+// What a full or blocked storage refused stays here, so this page still works
+const unsaved=new Map();
+const read=k=>{try{const v=JSON.parse(unsaved.get(k)??localStorage.getItem(k));return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}};
+const write=(k,v)=>{const s=JSON.stringify(v);try{localStorage.setItem(k,s);unsaved.delete(k);return true}catch{unsaved.set(k,s);return false}};
 const today=()=>{const d=new Date();return Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/DAY)};
 const dayText=d=>new Date(d*DAY).toLocaleDateString(lang==='ar'?'ar-u-nu-latn-ca-gregory':lang,{timeZone:'UTC',day:'numeric',month:'long'});
 function ago(d){
@@ -1488,7 +1517,10 @@ function ago(d){
 }
 const days=n=>lang==='ar'?(n===1?'يوم واحد':n===2?'يومين':n<11?n+' أيام':n+' يوم'):lang==='zh'?n+' 天':n+(lang==='es'?(n===1?' día':' días'):n===1?' day':' days');
 function amountOf(text){
- const s=normalize(text).replace(/ /g,''),n=Number((/\.\d{3},\d{1,2}$/.test(s)?s.replace(/\./g,''):s).replace(/,(?=\d{1,2}$)/,'.').replace(/,/g,''));
+ let s=normalize(text).replace(/ /g,'');
+ // 250.000 is 250 thousand, unless the currency really has three decimals
+ if(digits(target)!==3&&/^[1-9]\d{0,2}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
+ const n=Number((/\.\d{3},\d{1,2}$/.test(s)?s.replace(/\./g,''):s).replace(/,(?=\d{1,2}$)/,'.').replace(/,/g,''));
  return Number.isFinite(n)&&n>0&&n<=1e9?n:0;
 }
 const rateOf=(a,b)=>a===b?1:fx?.rates[a]&&fx.rates[b]?fx.rates[b]/fx.rates[a]:0;
@@ -1557,7 +1589,7 @@ function setTarget(app,n,name,p,cur){
   const t=all[app]={n,code:target,name:String(name||'').slice(0,120)};
   if(p){settle(t,p.cents,cur);if(reached(t,p.cents,cur)){t.seen=p.cents;t.seenCur=cur}}
  }
- write(targetKey,all);alertKey='';watchKey='';renderBudget();return true;
+ const saved=write(targetKey,all);alertKey='';watchKey='';renderBudget();return saved||null;
 }
 let targetNext=0,targetBusy=false;
 async function checkTargets(){
@@ -1609,17 +1641,34 @@ let watchBox=null,watchKey='',watchBusy=false,watchNext=0,watchApp='';
 function dropWatch(){for(const e of watchParts)detach(e);detach(watchBox);watchParts=[];watchBox=null;watchKey=''}
 // One box on the game page: the history part joins the region box once its prices are in.
 let watchParts=[];
+// Plain text for a chat: the name, the price, the sale and the link. SAR stays a code, a friend's font may lack the sign.
+function copyButton(top,name,app,p,cur){
+ const b=item('button','',top),label=tl('نسخ السعر','Copy price','Copiar precio','复制价格'),d=decimals.value==='auto'?digits(target):Number(decimals.value);
+ const plain=c=>grouped(c/100*rateOf(cur,target),d)+' '+target,off=p.off>0&&p.full>p.cents;
+ b.type='button';b.className='scc-copy';b.textContent=label;b.setAttribute('aria-live','polite');
+ let timer;
+ b.onclick=async()=>{
+  const text=iso(clean(name))+': '+iso(plain(p.cents))+(off?tl(' (خصم '+p.off+'%، كان '+iso(plain(p.full))+')',' (-'+p.off+'%, was '+plain(p.full)+')',' (-'+p.off+'%, antes '+plain(p.full)+')','（-'+p.off+'%，原价 '+plain(p.full)+'）'):'')+'\nhttps://store.steampowered.com/app/'+app+'/';
+  try{await navigator.clipboard.writeText(ar?text:text.replace(/[\u2066\u2069]/g,''));b.textContent=tl('تم النسخ','Copied','Copiado','已复制')}
+  catch{b.textContent=tl('تعذّر النسخ','Could not copy','No se pudo copiar','复制失败')}
+  clearTimeout(timer);timer=setTimeout(()=>{b.textContent=label},2000);
+ };
+ return b;
+}
 function joinGame(anchor){
  if(!watchBox||regionBox?.isConnected&&!regionDone&&regionKey)return;
- const joined=!!(regionBox?.isConnected&&regionBox.dataset.ready),[cell,extra]=watchParts,put=(e,to,before=null)=>{if(e.parentNode!==to)to.insertBefore(e,before)};
+ const joined=!!(regionBox?.isConnected&&regionBox.dataset.ready),[cell,extra,copy]=watchParts,put=(e,to,before=null)=>{if(e.parentNode!==to)to.insertBefore(e,before)};
  if(watchBox.contains(document.activeElement)&&watchBox.isConnected)return;
+ if(!extra){if(joined)put(copy,regionBox.querySelector('.scc-w-top'),regionBox.querySelector('.scc-w-top .scc-w-open'));return}
  watchBox.classList.toggle('joined',joined);
  if(joined){
   const grid=regionBox.querySelector('.scc-w-grid');
   if(cell)put(cell,grid,grid.children[1]||null);
+  put(copy,regionBox.querySelector('.scc-w-top'),regionBox.querySelector('.scc-w-top .scc-w-open'));
   put(extra,regionBox.querySelector('.scc-g-fold'));put(watchBox,regionBox);
  }else{
   if(cell)put(cell,watchBox.querySelector('.scc-w-grid'));
+  put(copy,watchBox.querySelector('.scc-w-top'));
   put(extra,watchBox,watchBox.querySelector('.scc-g-foot'));
   if(!watchBox.isConnected||watchBox.parentNode===regionBox){if(regionBox?.isConnected)regionBox.after(watchBox);else if(anchor)anchor.parentNode.insertBefore(watchBox,anchor)}
  }
@@ -1638,8 +1687,10 @@ function gameCell(label,value,parent,tip){
 const pageApp=()=>location.pathname.match(/^\/app\/(\d+)/)?.[1];
 async function watchGame(){
  const app=pageApp();
- if(!app||!usable()||watchMode.value==='off'){dropWatch();return}
- const key=[app,target,fx.stamp,decimals.value,today(),saleHint(false),alertMode.value].join('|');
+ // History off: only the copy button stays, inside the region box
+ const off=watchMode.value==='off';
+ if(!app||!usable()||off&&!regionBox){dropWatch();return}
+ const key=[off,app,target,fx.stamp,decimals.value,today(),saleHint(false),alertMode.value].join('|');
  if(watchBox&&(key===watchKey||watchBox.contains(document.activeElement))){joinGame(document.querySelector(sel.purchaseBox));return}
  if(app!==watchApp){watchApp=app;watchNext=0}
  if(watchBusy||document.hidden||Date.now()<watchNext)return;
@@ -1649,10 +1700,12 @@ async function watchGame(){
  try{
   const [get,cur]=await Promise.all([storeItems(own,['a'+app]),currencyOf(own)]);
   const p=get('a'+app);
-  if(!usable()||pageApp()!==app||!anchor.isConnected||watchMode.value==='off')return;
+  if(!usable()||pageApp()!==app||!anchor.isConnected||off!==(watchMode.value==='off'))return;
   if(!p?.cents||!p.pack||!rateOf(cur,target)){dropWatch();watchNext=Date.now()+60000;return}
+  const name=clean(document.getElementById('appHubAppName')?.textContent)||p.name;
+  if(off){dropWatch();watchBox=document.createElement('div');watchKey=key;watchParts=[null,null,copyButton(watchBox,name,app,p,cur)];joinGame(anchor);return}
   const runs=remember(app,p.cents,cur).filter(r=>r[3]===cur),now=runs[runs.length-1],before=runs[runs.length-2];
-  const conv=c=>shown(c/100*rateOf(cur,target)),name=clean(document.getElementById('appHubAppName')?.textContent)||p.name;
+  const conv=c=>shown(c/100*rateOf(cur,target));
   const all=targets(),t=all[app];
   if(t){settle(t,p.cents,cur);t.name=String(name).slice(0,120);write(targetKey,all)}
   const box=document.createElement('div');box.id='scc-history';box.dir=ar?'rtl':'ltr';
@@ -1674,12 +1727,13 @@ async function watchGame(){
   };
   const input=field(want,title,t?plain(t.n*rateOf(t.code,target)):'',n=>{
    const done=setTarget(app,n,name,p,cur);watchKey=key;
-   if(done){input.value=n?plain(n):'';say()}else state.textContent=tl('وصلت للحد (50 لعبة)','Limit reached (50 games)','Límite alcanzado (50 juegos)','已达上限（50 款）');
+   if(done===null)state.textContent=tl('ما انحفظ، تخزين متجر Steam ممتلئ','Not saved, the Steam Store storage is full','No se guardó, el almacenamiento de la tienda está lleno','未保存，Steam 商店的存储空间已满');
+   else if(done){input.value=n?plain(n):'';say()}else state.textContent=tl('وصلت للحد (50 لعبة)','Limit reached (50 games)','Límite alcanzado (50 juegos)','已达上限（50 款）');
   });
   boxUnit(want,input);say();
   const note=saleHint(p.off>0);if(note)item('span',note,row).className='scc-g-sale';
   if(alertMode.value==='off')row.remove();
-  dropWatch();watchBox=box;watchKey=key;watchParts=[cell,extra];joinGame(anchor);
+  dropWatch();watchBox=box;watchKey=key;watchParts=[cell,extra,copyButton(top,name,app,p,cur)];joinGame(anchor);
  }catch{watchNext=Date.now()+60000}finally{watchBusy=false}
 }
 
@@ -1972,6 +2026,7 @@ function drawBudget(){
  if(!coming.length)item('p',tl('ما فيه مواعيد معلنة في هذي النسخة.','No announced dates in this version.','No hay fechas anunciadas en esta versión.','此版本没有已公布的日期。'),cs);
  const clear=link(tl('حذف سجل الأسعار والأسعار المستهدفة','Delete price history and targets','Borrar historial de precios y objetivos','删除价格记录和目标'),ts,()=>{
   if(clear.dataset.sure!=='1'){clear.dataset.sure='1';clear.textContent=tl('متأكد؟ اضغط مرة ثانية للحذف','Sure? Press again to delete','¿Seguro? Pulsa otra vez','确定吗？再按一次删除');return}
+  unsaved.clear();
   try{localStorage.removeItem(historyKey);localStorage.removeItem(targetKey)}catch{}
   dropWatch();budgetSign='';renderBudget();
  });
@@ -2010,7 +2065,7 @@ style.textContent+=`
 :is(#scc-region,#scc-cart) .scc-r-val{flex-wrap:nowrap;gap:12px}:is(#scc-region,#scc-cart) .scc-r-val .scc-r-price{min-width:86px;text-align:end;white-space:nowrap}:is(#scc-region,#scc-cart) .scc-g-diff{min-width:54px;text-align:end}:is(#scc-region,#scc-cart) .scc-g-diff .scc-r-tag{margin:0}
 :is(#scc-region,#scc-cart) .scc-g-end{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px}.scc-g-extra{padding:4px 0;font-size:13px}#scc-history>.scc-g-extra{padding:0 18px 10px}
 #scc-history .scc-g-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px;padding:9px 18px;background:rgba(0,0,0,.2)}#scc-history .scc-g-state{margin-inline-start:10px}#scc-history :is(.scc-g-state,.scc-g-sale){font-size:13px;opacity:.8}
-#scc-region #scc-history{margin:0;background:none!important;border-radius:0}#scc-history.joined .scc-w-top{display:none}`;
+#scc-region #scc-history{margin:0;background:none!important;border-radius:0}#scc-history.joined .scc-w-top{display:none}.scc-w-top>.scc-copy{flex:none;margin:0;margin-inline-start:auto;border:0;padding:4px;background:none;color:#66c0f4;font:15px/1.5 "Motiva Sans",Arial,sans-serif;cursor:pointer}.scc-copy:focus-visible{outline:2px solid #66c0f4;outline-offset:1px}`;
 style.textContent+=`
 #scc-cart .scc-w-top{flex-wrap:wrap;gap:4px 16px}#scc-cart .scc-w-grid{gap:8px 26px;margin:0}#scc-cart .scc-w-grid .scc-r-own{font-size:inherit}#scc-cart .scc-w-open{padding-inline:0}
 #scc-cart .scc-c-sub{font-size:12px;font-weight:400;padding-inline-start:32px;line-height:1.35}#scc-cart .scc-c-miss{color:#ffce8c}
@@ -2050,11 +2105,11 @@ function mountCurrencyPanel(){
  titleUpdates.hidden=true;
  item('p',titleUpdates.textContent,updates);updates.prepend(updates.lastElementChild);
  options.prepend(modeLabel);
- const row=el=>el.closest('label'),switches=()=>[...options.querySelectorAll('label input[type=checkbox]')];
+ const row=el=>el.closest('label'),tools='#farq-demo-toggle,#farq-deals-toggle',switches=()=>[...options.querySelectorAll('label input[type=checkbox]')].filter(x=>!x.matches(tools));
  const groups=[
   ['price',tl('شكل السعر','Price display','Precio','价格显示'),()=>[modeLabel,row(tint),row(size),row(pos),row(decimals),row(second)],()=>badgeMode.selectedOptions[0]?.textContent],
-  ['pages',tl('الصفحات واللوحة','Pages and panel','Páginas y panel','页面与面板'),()=>[row(themeMode),row(watchMode),row(alertMode),row(budgetMode)]],
-  ['badges',tl('علامات المكتبة','Library badges','Marcas de biblioteca','游戏库标记'),()=>switches().map(row),()=>switches().filter(x=>x.checked).length+'/'+switches().length],
+  ['pages',tl('الصفحات واللوحة','Pages and panel','Páginas y panel','页面与面板'),()=>[row(themeMode),row(watchMode),row(alertMode),row(budgetMode),...[...options.querySelectorAll(tools)].map(row)]],
+  ['badges',tl('علامات المكتبة','Library badges','Marcas de biblioteca','游戏库标记'),()=>[...switches().map(row),...options.querySelectorAll('#farq-tag-reset')],()=>switches().filter(x=>x.checked).length+'/'+switches().length],
  ].map(([id,title,rows,note])=>{
   const s=item('section',''),h=item('div','',s),b=item('button',title,h),small=note&&item('small','',b),body=item('div','',s);
   h.className='sc-line';b.type='button';b.className='sc-fold';b.dataset.fold=id;options.insertBefore(s,resetButton);
@@ -2154,7 +2209,7 @@ const familyNodes=new Map(),familyCache=new Map();
 let familyAccount='',familyBusy=false,familyNext=0,familyEpoch=0,familyCartKey='',familyCartIds=[],familyCartRetry=0;
 const familyWarning=document.createElement('div');familyWarning.id='farq-family-cart';
 const familyTip=document.createElement('div');familyTip.id='farq-family-tip';familyTip.popover='manual';
-style.textContent+='#scc-panel #farq-family-toggle{width:17px;height:17px;accent-color:#8cb8da}.farq-family-host{position:relative!important}.farq-family-tag{display:inline-flex!important;align-items:center;gap:6px;vertical-align:middle;margin-inline:10px 2px;padding:0 9px;height:22px;background:linear-gradient(100deg,#39c4ff 0%,#2c82f8 43%,#153ac0 100%);color:#fff!important;border:0;border-radius:2px;box-shadow:0 2px 5px rgba(0,0,0,.55);font:700 11px/22px "Motiva Sans","Segoe UI",Arial,sans-serif!important;letter-spacing:0.03em;text-shadow:0 1px 1px rgba(0,0,0,.35);-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;white-space:nowrap;text-transform:none;cursor:help;box-sizing:border-box;z-index:6}.farq-family-tag:after{content:attr(data-caption)}.farq-family-tag svg{width:14px;height:14px;flex:none;shape-rendering:geometricPrecision}.farq-family-tag.farq-family-tile{position:absolute!important;inset:auto!important;left:-4px!important;top:16px!important;margin:0!important;min-width:0;max-width:calc(100% + 4px);gap:5px;padding:0 7px;height:20px;border:0;border-radius:0;background:linear-gradient(100deg,#39c4ff 0%,#2c82f8 43%,#153ac0 100%);color:#fff!important;box-shadow:0 2px 4px rgba(0,0,0,.65);font:700 10.5px/20px "Motiva Sans","Segoe UI",Arial,sans-serif!important;letter-spacing:0.02em;text-shadow:0 1px 1px rgba(0,0,0,.35);-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;direction:ltr;overflow:hidden;text-overflow:ellipsis}.farq-family-tile:after{display:inline!important}.farq-family-tag.farq-family-tile svg{width:13px;height:13px;flex:none;shape-rendering:geometricPrecision}.farq-family-tag.farq-family-tile.farq-compact{top:3px!important;left:0!important;height:15px;padding:0 5px;gap:3.5px;max-width:118px;font:700 8.5px/15px "Motiva Sans","Segoe UI",Arial,sans-serif!important;letter-spacing:0.01em}.farq-family-tag.farq-family-tile.farq-compact svg{width:10px;height:10px}.farq-family-tag.farq-family-tile.farq-inside{left:0!important;max-width:100%}.farq-family-tile.farq-lower{top:37px!important}#farq-family-tip,#farq-family-cart{font:600 13px/1.55 "Motiva Sans","Segoe UI",Arial,sans-serif;color:#eef7ff;background:linear-gradient(100deg,rgba(44,130,248,.22),rgba(21,58,192,.16));border:1px solid rgba(57,196,255,.38);border-radius:3px;padding:9px 13px;box-shadow:0 3px 10px rgba(0,0,0,.45);-webkit-font-smoothing:antialiased;white-space:pre-line;overflow-wrap:anywhere}#farq-family-tip{position:fixed;inset:auto;margin:0;overflow:visible;pointer-events:none;max-width:min(310px,85vw);z-index:2147483647;background:#102033}#farq-family-cart{margin:10px 0;border-inline-start:4px solid #39c4ff}#scc-cart .scc-c-foot>#farq-family-cart{padding:7px 12px!important}';
+style.textContent+='#scc-panel #farq-family-toggle{width:17px;height:17px;accent-color:#8cb8da}.farq-family-host{position:relative!important}.farq-family-tag{display:inline-flex!important;align-items:center;gap:6px;vertical-align:middle;margin-inline:10px 2px;padding:0 9px;height:22px;background:linear-gradient(100deg,#39c4ff 0%,#2c82f8 43%,#153ac0 100%);color:#fff!important;border:0;border-radius:2px;box-shadow:0 2px 5px rgba(0,0,0,.55);font:700 11px/22px "Motiva Sans","Segoe UI",Arial,sans-serif!important;letter-spacing:0.03em;text-shadow:0 1px 1px rgba(0,0,0,.35);-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;white-space:nowrap;text-transform:none;cursor:help;box-sizing:border-box;z-index:6}.farq-family-tag:after{content:attr(data-caption);unicode-bidi:plaintext}.farq-family-tag svg{width:14px;height:14px;flex:none;shape-rendering:geometricPrecision}.farq-family-tag.farq-family-tile{position:absolute!important;inset:auto!important;left:-4px!important;top:16px!important;margin:0!important;min-width:0;max-width:calc(100% + 4px);gap:5px;padding:0 7px;height:20px;border:0;border-radius:0;background:linear-gradient(100deg,#39c4ff 0%,#2c82f8 43%,#153ac0 100%);color:#fff!important;box-shadow:0 2px 4px rgba(0,0,0,.65);font:700 10.5px/20px "Motiva Sans","Segoe UI",Arial,sans-serif!important;letter-spacing:0.02em;text-shadow:0 1px 1px rgba(0,0,0,.35);-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;direction:ltr;overflow:hidden;text-overflow:ellipsis}.farq-family-tile:after{display:inline!important}.farq-family-tag.farq-family-tile svg{width:13px;height:13px;flex:none;shape-rendering:geometricPrecision}.farq-family-tag.farq-family-tile.farq-compact{top:3px!important;left:0!important;height:15px;padding:0 5px;gap:3.5px;max-width:118px;font:700 8.5px/15px "Motiva Sans","Segoe UI",Arial,sans-serif!important;letter-spacing:0.01em}.farq-family-tag.farq-family-tile.farq-compact svg{width:10px;height:10px}.farq-family-tag.farq-family-tile.farq-inside{left:0!important;max-width:100%}.farq-family-tile.farq-lower{top:37px!important}#farq-family-tip,#farq-family-cart{font:600 13px/1.55 "Motiva Sans","Segoe UI",Arial,sans-serif;color:#eef7ff;background:linear-gradient(100deg,rgba(44,130,248,.22),rgba(21,58,192,.16));border:1px solid rgba(57,196,255,.38);border-radius:3px;padding:9px 13px;box-shadow:0 3px 10px rgba(0,0,0,.45);-webkit-font-smoothing:antialiased;white-space:pre-line;overflow-wrap:anywhere}#farq-family-tip{position:fixed;inset:auto;margin:0;overflow:visible;pointer-events:none;max-width:min(310px,85vw);z-index:2147483647;background:#102033}#farq-family-cart{margin:10px 0;border-inline-start:4px solid #39c4ff}#scc-cart .scc-c-foot>#farq-family-cart{padding:7px 12px!important}';
 function familyUser(){
  try{
   const sid=steamId();
@@ -2232,14 +2287,17 @@ function familyTargets(){
  return familyTargetSnapshot;
 }
 // Steam's newer pages arrive as finished HTML that React then takes over. A badge added before that makes React fail (error 418) and redraw the page.
-const taken=e=>!window.SSR||Object.keys(e).some(k=>k.startsWith('__react'))||performance.now()>15000;
+// While the page is loading, window.SSR may simply not have arrived yet.
+const taken=e=>document.readyState!=='loading'&&(!window.SSR||Object.keys(e).some(k=>k.startsWith('__react'))||performance.now()>15000);
 function scanFamilyTargets(){
  const hosts=new Map(),path=location.pathname.match(/^\/app\/(\d+)/);
  const title=document.querySelector('#appHubAppName');
  if(path&&title)hosts.set(title,{id:path[1],tile:false});
  for(const a of document.querySelectorAll('a[href*="/app/"],[data-ds-appid]')){
-  if(!a.getClientRects().length||a.closest('#scc-panel,#scc-cart,#scc-region,#scc-preview,#scc-wish,header,footer'))continue;
-  const rect=a.getBoundingClientRect();
+  if(!a.getClientRects().length||a.closest('#scc-panel,#scc-cart,#scc-region,#scc-preview,#scc-wish,#farq-deals,header,footer'))continue;
+  let rect=a.getBoundingClientRect();
+  // A plain link around a big picture is only one line of text high (top of /charts/)
+  if(rect.height<30&&a.querySelector('img')?.clientHeight>=60&&getComputedStyle(a).display==='inline'&&taken(a)){a.style.display='inline-block';rect=a.getBoundingClientRect()}
   if(rect.bottom< -300||rect.top>innerHeight+400||!taken(a))continue;
   const id=previewApp(a);
   if(!id||!/^\d+$/.test(id)||path?.[1]===id)continue;
@@ -2292,7 +2350,7 @@ async function familySync(){
    const payload=JSON.stringify({account,ids:needed});
    let raw,timer;
    try{
-    raw=await Promise.race([Millennium.callServerMethod('steam-currency-converter','FamilyMatches',{payload}),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),4000)})]);
+    raw=await Promise.race([askBackend('FamilyMatches',{payload}),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),4000)})]);
    }catch{}finally{clearTimeout(timer)}
    if(epoch!==familyEpoch||account!==familyUser())return;
    let reply;try{reply=typeof raw==='string'?JSON.parse(raw):raw}catch{}
@@ -2353,7 +2411,7 @@ style.textContent+=`#scc-panel #farq-acc-toggle{width:17px;height:17px;accent-co
 .farq-acc-tag.farq-acc-small{height:16px;padding-inline:3px 6px;gap:4px;font-size:10px;line-height:16px}
 .farq-acc-tag.farq-acc-small .farq-acc-pic{width:12px;height:12px}`;
 const accCall=async(method,data)=>{
- const raw=await Millennium.callServerMethod('steam-currency-converter',method,{payload:JSON.stringify(data)});
+ const raw=await askBackend(method,{payload:JSON.stringify(data)});
  return typeof raw==='string'?JSON.parse(raw):raw;
 };
 function accPicture(id,check){
@@ -2499,6 +2557,8 @@ style.textContent+=`#scc-panel .farq-store-toggle{width:17px;height:17px;accent-
 [dir=rtl] .search_result_row>.farq-store-tag{left:auto;right:0}
 [dir=rtl] .search_result_row>.farq-family-tile{left:auto!important;right:0!important}
 .farq-store-card span,.farq-store-tag span{color:#fff}
+/* Arabic text keeps its order on Steam pages that stay left to right */
+.farq-store-tag span{unicode-bidi:plaintext}
 .farq-store-card .farq-free-end{margin-inline-start:auto;opacity:.8;font-size:13px}
 .farq-store-card a,.farq-store-card a:hover{color:#fff;font-size:13px;text-decoration:underline;text-underline-offset:3px}`;
 function storeToggle(key,label){
@@ -2554,6 +2614,7 @@ function storeBadge({key,toggle,method,free,owned,long,short,path,color,edge,aft
   tag.classList.toggle('farq-store-lower',!!host.querySelector('.ds_flag:not(.ds_flag_empty)')&&host.offsetHeight>=60);
   const corner=small?0:Math.round((host.querySelector('img[src*="capsule_dlc"]')?.clientHeight||0)*.6);
   const top=corner?corner+'px':'';if(tag.style.top!==top)tag.style.top=top;
+  if(tag.style.maxWidth!==w+'px')tag.style.maxWidth=w+'px';
  }
  async function sync(account){
   if(!toggle.checked){if(tags.size||cache.size)clear();return}
@@ -2568,10 +2629,10 @@ function storeBadge({key,toggle,method,free,owned,long,short,path,color,edge,aft
    const unnamed=needed.filter(id=>!storeNames.has(id));
    if(unnamed.length){
     const lookup=await storeItems(cc,unnamed.map(id=>'a'+id));
-    for(const id of unnamed)storeNames.set(id,lookup('a'+id)?.name||'');
+    for(const id of unnamed){const name=lookup('a'+id)?.name;if(name)storeNames.set(id,name)}
    }
    let raw,timer;
-   try{raw=await Promise.race([Millennium.callServerMethod('steam-currency-converter',method,{payload:JSON.stringify({account,country:free?cc.toUpperCase():undefined,games:needed.map(id=>[id,storeNames.get(id)])})}),new Promise(r=>{timer=setTimeout(r,4000)})])}finally{clearTimeout(timer)}
+   try{raw=await Promise.race([askBackend(method,{payload:JSON.stringify({account,country:free?cc.toUpperCase():undefined,games:needed.map(id=>[id,storeNames.get(id)||''])})}),new Promise(r=>{timer=setTimeout(r,4000)})])}finally{clearTimeout(timer)}
    if(began!==epoch||account!==familyUser())return;
    const reply=typeof raw==='string'?JSON.parse(raw):raw;
    if(!reply?.ready){clear();next=Date.now()+(reply?.wait?3000:30000);return}
@@ -2806,6 +2867,454 @@ function boughtCanvas(games,total){
  return c;
 }
 style.textContent+='#farq-bought{position:fixed;bottom:66px;left:14px;z-index:10000;display:flex;align-items:center;border:1px solid #485d70;border-radius:5px;background:#15181c;color:#e4e8ec;box-shadow:0 6px 24px #0005}#farq-bought button{border:0;background:none;color:inherit;font:600 14px/1.4 "Segoe UI",Tahoma,Arial,sans-serif;padding:11px 14px;cursor:pointer}#farq-bought button+button{font:22px Arial;padding:4px 12px}#farq-bought button:hover{color:#fff;background:#232a32}#scc-share .farq-b-card{box-sizing:border-box;width:min(860px,92vw);max-height:96vh;overflow:auto;background:#15181c}#scc-share .farq-b-card,#scc-share .farq-b-card button{font-family:"Segoe UI",Tahoma,Arial,sans-serif}#scc-share .farq-b-card img{max-height:56vh;min-height:120px}#scc-share .farq-b-tools{margin-bottom:12px;font-size:13px}#scc-share details{margin-top:6px}#scc-share summary{cursor:pointer}#scc-share details label{display:block;text-align:start;padding:3px 0}#scc-share button:disabled{opacity:.5}#scc-share [hidden]{display:none}';
+
+// "Free demo" chip on search rows (Steam's wishlist already has its own), using Steam's public GetItems API.
+const demoLabel=item('label',famTr('علامة النسخة التجريبية','Free demo tags','Etiquetas de demo gratis','免费试玩标记'),options);
+options.insertBefore(demoLabel,resetButton);
+const demoToggle=item('input','',demoLabel);demoToggle.type='checkbox';demoToggle.id='farq-demo-toggle';demoToggle.className='farq-store-toggle';
+demoToggle.checked=true;
+try{demoToggle.checked=localStorage.getItem('farq-demo-off')!=='1'}catch{}
+demoToggle.onchange=()=>{
+ try{localStorage.setItem('farq-demo-off',demoToggle.checked?'0':'1')}catch{}
+ if(!demoToggle.checked)clearDemo();else demoSync().catch(clearDemo);
+};
+style.textContent+='.farq-demo{display:inline-block;flex:none;vertical-align:middle;margin-inline-start:10px;padding:0 9px;height:21px;border-radius:3px;background:#5B8BB4;color:#0B0E12;font:700 12.5px/21px "Motiva Sans","Segoe UI",Arial,sans-serif;white-space:nowrap}';
+const demoText=famTr('نسخة تجريبية','Free demo','Demo gratis','免费试玩');
+const demoCache=new Map(),demoNodes=new Map();
+let demoBusy=false,demoNext=0,demoEpoch=0,demoLoaded=false;
+function demoLoad(){
+ if(demoLoaded)return;demoLoaded=true;
+ try{
+  const raw=JSON.parse(sessionStorage.getItem('farq-demos')||'[]'),now=Date.now();
+  if(Array.isArray(raw))for(const [id,has,until] of raw)if(typeof id==='string'&&until>now)demoCache.set(id,{has:!!has,until});
+ }catch{}
+}
+function demoSave(){
+ const now=Date.now();
+ for(const [id,v] of demoCache)if(v.until<=now)demoCache.delete(id);
+ while(demoCache.size>1000)demoCache.delete(demoCache.keys().next().value);
+ try{sessionStorage.setItem('farq-demos',JSON.stringify([...demoCache].map(([id,v])=>[id,v.has?1:0,v.until])))}catch{}
+}
+function demoDrop(row){
+ const chip=demoNodes.get(row);
+ if(chip){detach(chip);demoNodes.delete(row)}
+}
+function clearDemo(){
+ demoEpoch++;
+ for(const row of [...demoNodes.keys()])demoDrop(row);
+}
+function resetDemo(){
+ demoToggle.checked=true;
+ try{localStorage.removeItem('farq-demo-off');sessionStorage.removeItem('farq-demos')}catch{}
+ demoCache.clear();demoNext=0;clearDemo();
+}
+function demoRows(){
+ const out=new Map();
+ for(const row of document.querySelectorAll('.search_result_row')){
+  const r=row.getBoundingClientRect();
+  if(!r.width||r.bottom<-300||r.top>innerHeight+400)continue;
+  const id=previewApp(row),spot=row.querySelector('.search_platforms');
+  if(/^\d+$/.test(id)&&spot)out.set(row,{id,spot});
+ }
+ return out;
+}
+function demoPaint(rows){
+ const now=Date.now();
+ for(const [row,chip] of [...demoNodes]){
+  if(!row.isConnected||previewApp(row)!==chip.dataset.game)demoDrop(row);
+ }
+ for(const [row,{id,spot}] of rows){
+  const hit=demoCache.get(id);
+  if(hit&&hit.until>now&&hit.has&&row.isConnected&&spot.isConnected){
+   const cur=demoNodes.get(row);
+   if(cur&&cur.parentNode===spot&&cur.dataset.game===id)continue;
+   demoDrop(row);
+   for(const old of row.querySelectorAll('.farq-demo'))detach(old);
+   const chip=document.createElement('span');
+   chip.className='farq-demo';chip.textContent=demoText;chip.dataset.game=id;
+   spot.append(chip);demoNodes.set(row,chip);
+  }else if(demoNodes.has(row))demoDrop(row);
+ }
+}
+async function demoSync(){
+ if(!active||!enabled||setup||!demoToggle.checked||document.hidden){
+  if(demoNodes.size)clearDemo();return;
+ }
+ demoLoad();
+ let rows=demoRows();
+ demoPaint(rows);
+ const now=Date.now();
+ const needed=[...new Set([...rows.values()].map(x=>x.id))].filter(id=>{const c=demoCache.get(id);return !c||c.until<=now});
+ if(!needed.length||demoBusy||now<demoNext)return;
+ const epoch=demoEpoch,cc=(ownCountry()||'us').toUpperCase();
+ demoBusy=true;
+ try{
+  for(let i=0;i<needed.length;i+=50){
+   if(epoch!==demoEpoch)return;
+   const part=needed.slice(i,i+50);
+   const q={ids:part.map(id=>({appid:Number(id)})),context:{language:'english',country_code:cc},data_request:{include_basic_info:true,include_related_items:true}};
+   const r=await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json='+encodeURIComponent(JSON.stringify(q)),{credentials:'omit'});
+   if(!r.ok)throw Error(String(r.status));
+   const list=(await r.json()).response?.store_items||[];
+   if(epoch!==demoEpoch)return;
+   const found=new Map(list.map(x=>[String(x.id),x]));
+   const until=Date.now()+21600000;
+   for(const id of part){
+    const x=found.get(id);
+    const has=!!(x&&x.success===1&&x.type!==1&&!x.is_free&&!x.basic_info?.is_free&&((Array.isArray(x.related_items?.demos)&&x.related_items.demos.length>0)||(Array.isArray(x.demo_appid)&&x.demo_appid.length>0)));
+    demoCache.set(id,{has,until});
+   }
+   demoSave();
+  }
+ }catch{demoNext=Date.now()+60000}finally{demoBusy=false}
+ if(epoch!==demoEpoch||!active||!enabled||setup||!demoToggle.checked||document.hidden)return;
+ demoPaint(demoRows());
+}
+
+// Games the family has on public wishlists. Off by default: only the switch makes the backend ask Steam for them.
+const wantsToggle=storeToggle('wants',famTr('ألعاب يبيها أحد من العائلة','Games your family wants','Juegos que quiere tu familia','家人想要的游戏'));
+wantsToggle.onchange=()=>{
+ try{localStorage.setItem('farq-wants',wantsToggle.checked?'1':'0')}catch{}
+ clearWants();wantsSync().catch(clearWants);
+};
+style.textContent+=`.farq-wants{background:#0B0E12;border-color:#5B8BB4!important}
+.farq-wants svg{fill:#8cb8da}
+.farq-store-card.farq-wants svg{width:22px;height:22px}
+.farq-wants-text{flex:1;min-width:0}
+.farq-store-card .farq-wants-text small{display:block;color:#a9bac8;font-size:12.5px}
+.farq-store-card .farq-wants-who{max-width:40%;color:#dbe9f4;font-size:13px;overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+.farq-store-tag.farq-wants span{overflow:hidden;text-overflow:ellipsis}
+.farq-store-tag.farq-wants.farq-store-small{height:18px;gap:5px;padding-inline:5px 7px;font-size:10.5px;line-height:18px}
+.farq-store-tag.farq-wants.farq-store-small svg{width:11px;height:11px}`;
+const wantsHeart='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.6 12.7a5.4 5.4 0 0 1 7.6-7.6l.8.8.8-.8a5.4 5.4 0 0 1 7.6 7.6z"/></svg>';
+const wantsCard=document.createElement('div');wantsCard.id='farq-wants-card';wantsCard.className='farq-store-card farq-wants';wantsCard.dir=ar?'rtl':'ltr';
+const wantsTags=new Map(),wantsCache=new Map();
+let wantsUser='',wantsBusy=false,wantsNext=0,wantsEpoch=0,wantsOwned=null,wantsKey='';
+function wantsDrop(host){
+ const tag=wantsTags.get(host);if(!tag)return;
+ detach(tag);wantsTags.delete(host);if(!host.querySelector('.farq-store-tag'))host.classList.remove('farq-store-host');
+}
+function clearWants(){
+ wantsEpoch++;wantsUser='';wantsNext=0;wantsOwned=null;wantsCache.clear();
+ for(const host of wantsTags.keys())wantsDrop(host);
+ detach(wantsCard);wantsCard.replaceChildren();wantsKey='';
+}
+function resetWants(){wantsToggle.checked=false;try{localStorage.removeItem('farq-wants')}catch{}clearWants()}
+function wantsMark(host,n){
+ let tag=wantsTags.get(host);
+ if(!tag||tag.parentNode!==host){
+  wantsDrop(host);
+  tag=document.createElement('div');tag.className='farq-store-tag farq-wants';tag.innerHTML=wantsHeart;item('span','',tag);
+  if(getComputedStyle(host).position==='static')host.classList.add('farq-store-host');
+  host.append(tag);wantsTags.set(host,tag);
+ }
+ const w=host.querySelector('img')?.clientWidth||host.clientWidth,small=host.classList.contains('search_result_row')||w<185;
+ // The narrowest covers only have room for the count beside the heart
+ const text=w<165?n+famTr(' من عائلتك',' IN FAMILY',n===1?' FAMILIAR':' FAMILIARES',' 位家人'):n===1?famTr('1 من عائلتك يبيها','1 IN FAMILY WANTS IT','1 FAMILIAR LO QUIERE','1 位家人想要'):n+famTr(' من عائلتك يبونها',' IN FAMILY WANT IT',' FAMILIARES LO QUIEREN',' 位家人想要');
+ if(tag.lastChild.textContent!==text)tag.lastChild.textContent=text;
+ tag.classList.toggle('farq-store-small',small);
+ // Stay clear of Steam's own wishlist flag and DLC corner
+ tag.classList.toggle('farq-store-lower',!!host.querySelector('.ds_flag:not(.ds_flag_empty)')&&host.offsetHeight>=60);
+ const corner=small?0:Math.round((host.querySelector('img[src*="capsule_dlc"]')?.clientHeight||0)*.6);
+ const css={top:corner?corner+'px':'',maxWidth:w+'px'};
+ for(const k in css)if(tag.style[k]!==css[k])tag.style[k]=css[k];
+}
+function wantsShow(info){
+ const spot=document.querySelector('#game_area_purchase');
+ if(!info||!spot||document.querySelector('.game_area_already_owned,.game_purchase_area_owned_by_family,#appHubAppName .farq-family-tag')){detach(wantsCard);return}
+ // Only games with Steam's own Family Sharing line can be shared
+ const shared=[...document.querySelectorAll('#category_block a[href*="category2="],.game_area_features_list_ctn a[href*="category2="]')].some(a=>/[?&]category2=62(?!\d)/.test(a.href));
+ const key=JSON.stringify([info,shared]);
+ if(key!==wantsKey){
+  wantsKey=key;wantsCard.innerHTML=wantsHeart;
+  const {n,names}=info,text=item('div',n===1?famTr('1 من عائلتك يبي هذي اللعبة','1 person in your family wants this too','1 persona de tu familia también quiere este juego','你的家庭中有 1 人也想要这款游戏'):
+   famTr(n+' من عائلتك يبون هذي اللعبة',n+' people in your family want this too',n+' personas de tu familia también quieren este juego','你的家庭中有 '+n+' 人也想要这款游戏'),wantsCard);
+  text.className='farq-wants-text';
+  if(shared)item('small',famTr('نسخة وحدة تتشارك مع العائلة، ويلعبها واحد في نفس الوقت','One copy is shared with the family, one person plays it at a time','Una copia se comparte con la familia y juega una persona a la vez','一份游戏可与家人共享，同一时间仅限一人游玩'),text);
+  // Direction marks inside a name could turn the text around it
+  if(names.length)item('span',names.map(s=>iso(s.replace(/[\u202a-\u202e\u2066-\u2069]/g,''))).join(famTr('، ',', ',', ','、')),wantsCard).className='farq-wants-who';
+ }
+ if(wantsCard.parentNode!==spot.parentNode)spot.before(wantsCard);
+}
+async function wantsSync(){
+ const account=active&&enabled&&!setup&&wantsToggle.checked&&!document.hidden?familyUser():'';
+ if(account!==wantsUser){clearWants();wantsUser=account}
+ if(!account||wantsBusy||typeof window.Millennium?.callServerMethod!=='function')return;
+ const epoch=wantsEpoch,gone=()=>epoch!==wantsEpoch||account!==familyUser();
+ const here=()=>location.pathname.match(/^\/app\/(\d+)/)?.[1];
+ const hosts=()=>[...familyTargets()].filter(([,x])=>x.tile);
+ wantsBusy=true;
+ try{
+  const ids=[...new Set([here(),...hosts().map(([,x])=>x.id)])].filter(Boolean);
+  const needed=ids.filter(id=>!(wantsCache.get(id)?.until>Date.now())).slice(0,500);
+  if(needed.length&&Date.now()>=wantsNext)try{
+   // A failed call waits 30 s
+   wantsNext=Date.now()+30000;
+   let raw,timer;
+   // One wishlist may take the backend 5 s
+   try{raw=await Promise.race([askBackend('FamilyWants',{payload:JSON.stringify({account,ids:needed})}),new Promise(r=>{timer=setTimeout(r,8000)})])}finally{clearTimeout(timer)}
+   if(gone())return;
+   const reply=typeof raw==='string'?JSON.parse(raw):raw;
+   if(reply?.ready===true){
+    // Steam's own list of purchases knows games the library list leaves out
+    if(!wantsOwned&&needed.some(id=>reply.matches?.[id])){
+     const r=await fetch('/dynamicstore/userdata/?t='+Date.now());
+     const list=r.ok&&(await r.json()).rgOwnedApps;
+     if(gone())return;
+     if(!Array.isArray(list))throw new Error('Invalid ownership response');
+     wantsOwned=new Set(list.map(String));
+    }
+    wantsNext=Date.now()+1500;
+    for(const id of needed){
+     const m=reply.matches?.[id],names=Array.isArray(m?.names)?m.names.filter(s=>typeof s==='string'):[];
+     wantsCache.set(id,{info:Number.isInteger(m?.n)&&m.n>0&&!wantsOwned.has(id)?{n:m.n,names}:null,until:Date.now()+30000});
+    }
+    if(wantsCache.size>1500)for(const id of wantsCache.keys()){if(wantsCache.size<=1000)break;if(!ids.includes(id))wantsCache.delete(id)}
+   }else if(reply?.wait)wantsNext=Date.now()+900;
+   else if(reply){clearWants();wantsUser=account;wantsNext=Date.now()+3000;return}
+  }catch{}finally{familyTargetSnapshot=null}
+  if(gone())return;
+  // The page may have changed during the call
+  const info=id=>{const c=wantsCache.get(id);return c?.until>Date.now()?c.info:null},now=new Map(hosts());
+  for(const host of wantsTags.keys())if(!now.has(host))wantsDrop(host);
+  for(const [host,{id}] of now){
+   // One badge per cover, and every other badge goes first
+   const hit=info(id);
+   if(hit&&host.isConnected&&!host.matches('.ds_owned')&&!host.querySelector('.farq-family-tag,.farq-acc-tag,.farq-store-tag:not(.farq-wants),.ds_owned_flag'))wantsMark(host,hit.n);else wantsDrop(host);
+  }
+  wantsShow(info(here()));
+ }finally{wantsBusy=false}
+}
+
+// "Deals you don't own": Farq's own window with its own list. Nothing on Steam's page is changed, and nothing is asked before the button is used.
+const dealsLabel=item('label',famTr('زر عروض ما تملكها','Deals you don\'t own button','Botón de ofertas que no tienes','未拥有游戏的特惠按钮'),options);
+options.insertBefore(dealsLabel,resetButton);
+const dealsToggle=item('input','',dealsLabel);dealsToggle.type='checkbox';dealsToggle.id='farq-deals-toggle';dealsToggle.className='farq-store-toggle';
+dealsToggle.checked=true;
+try{dealsToggle.checked=localStorage.getItem('farq-deals-off')!=='1'}catch{}
+dealsToggle.onchange=()=>{
+ try{localStorage.setItem('farq-deals-off',dealsToggle.checked?'0':'1')}catch{}
+ dealsSync();
+};
+style.textContent+=`#farq-deals-open{position:fixed;bottom:66px;left:14px;z-index:10000;padding:9px 16px;border:1px solid #5B8BB4;border-radius:30px;background:#1c242d;color:#dbe9f4;font:600 14px/20px "Motiva Sans","Segoe UI",Arial,sans-serif;cursor:pointer}
+#farq-deals-open:is(:hover,:focus-visible){background:#5B8BB4;color:#0B0E12}
+body:has(>#scc-alert,>#farq-bought)>#farq-deals-open{left:368px}
+#farq-deals{box-sizing:border-box;width:min(1320px,94vw);height:min(1000px,90vh);max-width:none;max-height:none;margin:auto;padding:0;border:1px solid #2b3947;border-radius:6px;background:#12171d;color:#dbe4ec;font:14px/1.5 "Motiva Sans","Segoe UI",Arial,sans-serif;box-shadow:0 20px 70px #000c;overflow:hidden}
+#farq-deals[open]{display:flex;flex-direction:column}
+#farq-deals::backdrop{background:#000a}
+#farq-deals header{position:relative;padding:20px 26px 14px;border-bottom:1px solid #2b3947}
+#farq-deals h2{margin:0;padding-inline-end:44px;font:700 22px/1.3 "Motiva Sans","Segoe UI",Arial,sans-serif;color:#fff;letter-spacing:0;text-transform:none}
+#farq-deals p{margin:2px 0 12px;color:#9fb1c1}
+#farq-deals button{font:inherit;color:#dbe4ec;background:none;border:0;border-radius:3px;padding:4px 12px;cursor:pointer}
+#farq-deals button:is(:hover,:focus-visible){outline:2px solid #8cb8da}
+#farq-deals .farq-deals-x{position:absolute;top:16px;inset-inline-end:18px;padding:4px 11px;font-size:20px;line-height:1.3}
+#farq-deals .farq-deals-bar{display:flex;flex-wrap:wrap;gap:8px 26px}
+#farq-deals .farq-deals-bar>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px;color:#9fb1c1}
+#farq-deals button[aria-pressed=true]{background:#5B8BB4;color:#0B0E12;font-weight:700}
+#farq-deals .farq-deals-body{flex:1;overflow-y:auto;padding:18px 26px 24px;overscroll-behavior:contain}
+#farq-deals .farq-deals-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+#farq-deals a{display:block;min-width:0;border-radius:4px;overflow:hidden;background:#1a2129;color:inherit;text-decoration:none}
+#farq-deals a:is(:hover,:focus-visible){outline:2px solid #8cb8da}
+#farq-deals img{display:block;width:100%;aspect-ratio:460/215;object-fit:cover;background:#0B0E12}
+#farq-deals b{display:block;padding:8px 11px 0;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#farq-deals a div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:2px 8px;padding:5px 11px 10px}
+#farq-deals small{font-size:13px;color:#7fb8e6}
+#farq-deals a span{display:flex;align-items:center;gap:7px;margin-inline-start:auto}
+#farq-deals i{padding:1px 6px;border-radius:2px;background:#4c6b22;color:#beee11;font-style:normal;font-weight:700}
+#farq-deals s{font-size:12px;color:#8a98a5}
+#farq-deals .farq-deals-note{padding:40px 10px;text-align:center;font-size:16px;color:#dbe9f4}
+#farq-deals .farq-deals-more{display:block;margin:20px auto 0;padding:8px 30px;border:1px solid #5B8BB4}
+#farq-deals .farq-deals-more[hidden]{display:none}`;
+const dealsOpen=document.createElement('button');dealsOpen.id='farq-deals-open';dealsOpen.type='button';dealsOpen.dir=ar?'rtl':'ltr';
+dealsOpen.textContent=famTr('عروض ما تملكها','Deals you don\'t own','Ofertas que no tienes','未拥有的特惠游戏');
+const dealsBox=document.createElement('dialog');dealsBox.id='farq-deals';dealsBox.dir=ar?'rtl':'ltr';
+const dealsHead=item('header','',dealsBox),dealsTitle=item('h2',dealsOpen.textContent,dealsHead),dealsInfo=item('p','',dealsHead);
+dealsTitle.id='farq-deals-title';dealsBox.setAttribute('aria-labelledby','farq-deals-title');
+const dealsClose=item('button','×',dealsHead);dealsClose.type='button';dealsClose.className='farq-deals-x';dealsClose.setAttribute('aria-label',famTr('إغلاق','Close','Cerrar','关闭'));
+dealsClose.onclick=()=>dealsBox.close();
+const dealsBar=item('div','',dealsHead);dealsBar.className='farq-deals-bar';
+const dealsBody=item('div','',dealsBox);dealsBody.className='farq-deals-body';dealsBody.setAttribute('aria-live','polite');
+const dealsPick={min:75,top:0,sort:'rate'},dealsCache=new Map();
+let dealsCount=0,dealsRun=0;
+async function dealsList(cc,min){
+ const page=async start=>{
+  const q={query:{start,count:200,sort:10,filters:{released_only:true,type_filters:{include_games:true},price_filters:{min_discount_percent:min}}},context:{language:'english',country_code:cc.toUpperCase()},data_request:{include_assets:true,include_reviews:true}};
+  const r=await fetch('https://api.steampowered.com/IStoreQueryService/Query/v1/?input_json='+encodeURIComponent(JSON.stringify(q)),{credentials:'omit',signal:AbortSignal.timeout(15000)});
+  if(!r.ok)throw Error();
+  return (await r.json()).response?.store_items||[];
+ };
+ // The 600 most popular ones. The first page must arrive, the others may fail
+ const [first,...rest]=await Promise.allSettled([page(0),page(200),page(400)]);
+ if(first.status==='rejected')throw Error();
+ const out=new Map();
+ for(const x of [first,...rest].flatMap(r=>r.value||[])){
+  const o=x.best_purchase_option,a=x.assets,rate=x.reviews?.summary_filtered,now=Number(o?.final_price_in_cents),was=Number(o?.original_price_in_cents);
+  // No adult games: this list does not know what the user filters out. Well reviewed ones only.
+  if(x.success!==1||!Number.isSafeInteger(x.appid)||!(o?.discount_pct>=min)||o.hide_discount_pct_for_compliance||o.price_cannot_be_displayed_as_discount||!(now>0&&was>now)||!a?.asset_url_format||!a.header||x.content_descriptorids?.some(d=>d===1||d===3||d===4)||!(rate?.percent_positive>=75&&rate.review_count>=200))continue;
+  const good=rate.percent_positive/100;
+  out.set(String(x.appid),{id:String(x.appid),name:String(x.name),pct:o.discount_pct,now,was,nowText:o.formatted_final_price||'',wasText:o.formatted_original_price||'',liked:rate.percent_positive,
+   // Few reviews pull a rating towards the middle
+   score:good-(good-.5)*2**-Math.log10(rate.review_count+1),img:'https://shared.fastly.steamstatic.com/store_item_assets/'+a.asset_url_format.replace('${FILENAME}',()=>a.header)});
+ }
+ return [...out.values()];
+}
+async function dealsOwned(source,account,list){
+ const owned=new Set(),until=Date.now()+20000;
+ if(source==='steam'){
+  const r=await fetch('/dynamicstore/userdata/',{signal:AbortSignal.timeout(15000)}),apps=r.ok&&(await r.json()).rgOwnedApps;
+  if(!Array.isArray(apps))throw Error();
+  return new Set(apps.map(String));
+ }
+ // The backend reads at most 500 games per call
+ for(let i=0;i<list.length;i+=500){
+  const part=list.slice(i,i+500),ids=part.map(x=>x.id),byName=source==='EpicMatches'||source==='GogMatches';
+  for(;;){
+   const raw=await askBackend(source,{payload:JSON.stringify(byName?{account,all:true,games:part.map(x=>[x.id,x.name])}:{account,ids})});
+   const reply=typeof raw==='string'?JSON.parse(raw):raw;
+   if(reply?.ready){for(const id of ids)if(reply.found?reply.found[id]?.some(o=>!o.free):reply.matches?.[id])owned.add(id);break}
+   // The library is still being read
+   if(Date.now()>until)throw Error();
+   await new Promise(r=>setTimeout(r,900));
+  }
+ }
+ return owned;
+}
+function dealsSources(account){
+ if(!account)return [];
+ const s=['steam'];
+ if(typeof window.Millennium?.callServerMethod!=='function')return s;
+ if(familyToggle.checked)s.push('FamilyMatches');
+ if(accToggle.checked)s.push('GetOwners');
+ for(const x of [epicStore,gogStore])if(x.toggle.checked)s.push(x.method);
+ return s;
+}
+function dealsLoad(){
+ const cc=ownCountry(),account=familyUser(),sources=dealsSources(account),key=[cc,dealsPick.min,account,sources.join()].join('|'),old=dealsCache.get(key);
+ if(old?.until>Date.now())return old.data;
+ const entry={until:Date.now()+300000};
+ entry.data=(async()=>{
+  if(!cc)throw Error();
+  const [list,currency]=await Promise.all([dealsList(cc,dealsPick.min),currencyOf(cc).catch(()=>'')]);
+  const answers=await Promise.allSettled(sources.map(s=>Promise.race([dealsOwned(s,account,list),new Promise((_,no)=>setTimeout(no,25000))])));
+  const owned=new Set(answers.flatMap(a=>[...a.value||[]])),missed=answers.some(a=>a.status==='rejected');
+  // An incomplete answer is asked again soon
+  if(missed||!currency)entry.until=Date.now()+30000;
+  return {list:list.filter(x=>!owned.has(x.id)),currency,account,missed};
+ })();
+ entry.data.catch(()=>{if(dealsCache.get(key)===entry)dealsCache.delete(key)});
+ dealsCache.set(key,entry);
+ return entry.data;
+}
+const dealsRate=c=>c&&fx.rates[c]&&fx.rates[target]?fx.rates[target]/fx.rates[c]:0;
+function dealsBarDraw(rate){
+ const focus=dealsBar.contains(document.activeElement)?document.activeElement.dataset.key:'';
+ dealsBar.replaceChildren();
+ const group=(title,name,choices)=>{
+  const g=item('div','',dealsBar);item('span',title,g);
+  for(const [value,text] of choices){
+   const b=item('button',text,g);b.type='button';b.dataset.key=name+value;b.setAttribute('aria-pressed',String(dealsPick[name]===value));
+   b.onclick=()=>{dealsPick[name]=value;dealsCount=60;dealsShow()};
+   if(b.dataset.key===focus)b.focus();
+  }
+ };
+ group(famTr('الخصم','Discount','Descuento','折扣'),'min',[50,75,90].map(n=>[n,iso(n+'%+')]));
+ // About 10 and 5 US dollars, as a round number in the user's currency. The choice itself is kept in dollars
+ if(rate)group(famTr('السعر','Price','Precio','价格'),'top',[[0,famTr('الكل','Any','Todos','不限')],...[10,5].map(n=>{const p=dealsTop(n);return [n,famTr('تحت ','Under ','Menos de ','低于 ')+iso(withUnit(grouped(p,p<1?2:0),target))]})]);
+ group(famTr('الترتيب','Sort','Orden','排序'),'sort',[['rate',famTr('التقييم','Rating','Valoración','评价')],['price',famTr('السعر','Price','Precio','价格')],['pct',famTr('الخصم','Discount','Descuento','折扣')]]);
+}
+function dealsTop(usd){const n=usd*fx.rates[target]/fx.rates.USD,d=10**Math.floor(Math.log10(n));return Math.round(n/d)*d}
+function dealsNote(text){dealsBody.replaceChildren();item('div',text,dealsBody).className='farq-deals-note'}
+async function dealsShow(){
+ const run=++dealsRun;
+ dealsBarDraw(fx.rates.USD&&fx.rates[target]);
+ const wait=setTimeout(()=>{if(run===dealsRun)dealsNote(famTr('جاري البحث عن العروض وقراءة مكتبتك...','Finding deals and reading your library...','Buscando ofertas y leyendo tu biblioteca...','正在查找特惠并读取你的游戏库…'))},150);
+ let data;
+ try{data=await dealsLoad()}catch{}
+ clearTimeout(wait);
+ if(run!==dealsRun||!dealsBox.open)return;
+ if(!data){
+  dealsNote(famTr('ما قدرنا نجيب العروض من Steam.','Could not get the deals from Steam.','No se pudieron obtener las ofertas de Steam.','无法从 Steam 获取特惠。'));
+  const again=item('button',famTr('حاول مرة ثانية','Try again','Reintentar','重试'),dealsBody);again.type='button';again.className='farq-deals-more';again.onclick=dealsShow;return;
+ }
+ dealsInfo.textContent=!data.account?famTr('سجّل دخولك في Steam عشان نخفي ألعابك.','Sign in to Steam to leave out the games you own.','Inicia sesión en Steam para ocultar tus juegos.','登录 Steam 后可隐藏已拥有的游戏。'):
+  data.missed?famTr('ما قدرنا نقرأ كل مكتباتك، فممكن تطلع لعبة تملكها.','Some of your libraries could not be read, so a game you own may show up.','No se pudieron leer todas tus bibliotecas; puede aparecer un juego que ya tienes.','部分游戏库无法读取，可能会显示你已拥有的游戏。'):
+  famTr('أشهر الألعاب المخفّضة وتقييمها زين، بدون اللي تملكها.','Popular, well reviewed games on sale, without the ones you own.','Juegos populares y bien valorados en oferta, sin los que ya tienes.','热门好评特惠游戏，不含你已拥有的。');
+ const rate=dealsRate(data.currency),price=(cents,text)=>rate?money(cents/100*rate,target):text;
+ // Without the store's currency the price limits cannot work, so they are not offered
+ if(!rate)dealsBarDraw(0);
+ const list=data.list.filter(x=>!dealsPick.top||!rate||x.now/100*rate<=dealsTop(dealsPick.top)).sort({rate:(a,b)=>b.score-a.score,price:(a,b)=>a.now-b.now||b.score-a.score,pct:(a,b)=>b.pct-a.pct||b.score-a.score}[dealsPick.sort]);
+ if(!list.length){dealsNote(famTr('ما فيه عروض تطابق اختيارك الحين.','No deals match right now.','Ahora no hay ofertas que coincidan.','目前没有符合条件的特惠。'));return}
+ const grid=document.createElement('div');grid.className='farq-deals-grid';
+ const more=document.createElement('button');more.type='button';more.className='farq-deals-more';more.textContent=famTr('عرض المزيد','Show more','Mostrar más','显示更多');
+ const add=(from,to)=>{
+  for(const x of list.slice(from,to)){
+   const a=item('a','',grid);a.href='https://store.steampowered.com/app/'+x.id+'/';
+   const img=item('img','',a);img.loading='lazy';img.alt='';img.src=x.img;
+   const name=item('b',x.name,a);name.dir='auto';name.title=x.name;
+   const row=item('div','',a);item('small',famTr(x.liked+'% أعجبتهم',x.liked+'% liked','Al '+x.liked+'% le gusta','好评 '+x.liked+'%'),row);
+   const p=item('span','',row);item('i',iso('-'+x.pct+'%'),p);item('s',iso(price(x.was,x.wasText)),p);item('strong',iso(price(x.now,x.nowText)),p);
+   if(rate&&data.currency!==target&&x.nowText)p.title=x.nowText;
+  }
+  more.hidden=to>=list.length;
+ };
+ add(0,dealsCount);
+ more.onclick=()=>{const at=dealsCount;dealsCount+=60;add(at,dealsCount);grid.children[at]?.focus()};
+ dealsBody.replaceChildren(grid,more);dealsBody.scrollTop=0;
+}
+// The mouse on the button means a click is near: have the list ready
+dealsOpen.onpointerenter=()=>{dealsLoad().catch(()=>{})};
+dealsOpen.onclick=()=>{
+ if(!dealsBox.isConnected)document.body.append(dealsBox);
+ if(!dealsBox.open)dealsBox.showModal();
+ dealsInfo.textContent='';dealsCount=60;dealsShow();
+};
+dealsBox.onclick=e=>{if(e.target===dealsBox)dealsBox.close()};
+dealsBox.onclose=()=>{dealsRun++;dealsBody.replaceChildren()};
+function clearDeals(){if(dealsBox.open)dealsBox.close();detach(dealsBox);detach(dealsOpen)}
+function dealsSync(){
+ if(!active||!enabled||setup||!dealsToggle.checked||!/^\/(specials|sale)(\/|$)/.test(location.pathname)){clearDeals();return}
+ if(!dealsOpen.isConnected)document.body.append(dealsOpen);
+}
+function resetDeals(){
+ dealsToggle.checked=true;try{localStorage.removeItem('farq-deals-off')}catch{}
+ Object.assign(dealsPick,{min:75,top:0,sort:'rate'});dealsCache.clear();clearDeals();
+}
+
+// A color for every tag, picked beside its own switch. Tags nobody recolored keep their original look.
+const tagSelectors={family:'.farq-family-tag',acc:'.farq-acc-tag',epic:'.farq-epic-tag',gog:'.farq-gog-tag',free:'.farq-epic-free-tag,.farq-gog-free-tag',wants:'.farq-store-tag.farq-wants',demo:'.farq-demo'};
+const tagDefaults={family:'#2c82f8',acc:'#ffb52e',epic:'#0b0e12',gog:'#86328a',free:'#0b0e12',wants:'#0b0e12',demo:'#5b8bb4'};
+const tagSheet=document.createElement('style'),tagInputs={};
+let tagColors={};
+style.textContent+='#scc-panel label>.farq-tag-color{order:1;flex:none;width:34px;height:22px;min-width:0;margin-inline:auto 12px;padding:2px;border-radius:3px;cursor:pointer}#scc-panel label:has(>.farq-tag-color)>input[type=checkbox]{order:2;margin-inline-start:0}';
+try{for(const [k,v] of Object.entries(JSON.parse(localStorage.getItem('farq-tag-colors'))||{}))if(Object.hasOwn(tagSelectors,k)&&/^#[0-9a-f]{6}$/i.test(v))tagColors[k]=v}catch{}
+// Black or white, whichever reads better on the picked color
+function tagInk(hex){
+ const [r,g,b]=[1,3,5].map(i=>{const v=parseInt(hex.slice(i,i+2),16)/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});
+ return .2126*r+.7152*g+.0722*b>.179?'#000':'#fff';
+}
+function paintTags(){
+ tagSheet.textContent=Object.entries(tagColors).map(([k,c])=>{
+  const ink=tagInk(c),tag=`:root:root body :is(${tagSelectors[k]})`;
+  return `${tag}{background:${c}!important;border-color:color-mix(in srgb,${c} 55%,${ink})!important;color:${ink}!important;text-shadow:none!important}${tag} span{color:${ink}!important}${tag}>svg{fill:currentColor!important}`;
+ }).join('\n');
+ if(!tagSheet.isConnected)document.head.append(tagSheet);
+ for(const k in tagInputs)tagInputs[k].value=tagColors[k]||tagDefaults[k];
+ tagReset.hidden=!Object.keys(tagColors).length;
+}
+const tagReset=item('button',famTr('رجّع الألوان الأصلية','Restore original colors','Restaurar colores originales','恢复原始颜色'),options);
+tagReset.type='button';tagReset.id='farq-tag-reset';options.insertBefore(tagReset,resetButton);
+function resetTagColors(){tagColors={};try{localStorage.removeItem('farq-tag-colors')}catch{}paintTags()}
+tagReset.onclick=resetTagColors;
+for(const k in tagSelectors){
+ const toggle=options.querySelector('#farq-'+k+'-toggle');if(!toggle)continue;
+ // After the switch, so the row's label still belongs to the switch
+ const pick=document.createElement('input');pick.type='color';pick.className='farq-tag-color';pick.id='farq-'+k+'-color';
+ pick.title=famTr('لون العلامة','Tag color','Color de la etiqueta','标记颜色');pick.setAttribute('aria-label',pick.title+': '+toggle.closest('label').textContent);
+ pick.oninput=()=>{tagColors[k]=pick.value;paintTags()};
+ pick.onchange=()=>{try{localStorage.setItem('farq-tag-colors',JSON.stringify(tagColors))}catch{}};
+ toggle.after(pick);tagInputs[k]=pick;
+}
+paintTags();
 
 function boot(){
  style.textContent+="#scc-options{position:fixed;bottom:14px;left:14px;right:auto;z-index:10001;box-sizing:border-box;min-height:42px;min-width:42px;padding:10px;border:1px solid #485d70;border-radius:30px;background:#1c242d;color:#afc9df;cursor:pointer;font:600 0/20px \"Segoe UI\",Arial;direction:ltr;display:flex;align-items:center}\n#scc-options:hover,#scc-options:focus-visible{font-size:13px;gap:8px;padding-right:14px}\n#scc-options:before{content:\"\";display:block;width:20px;height:20px;background:currentColor;mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='9 8 48 48'%3E%3Cpath d='M14 11H44L52 19H23V53H14V11ZM27 29H48V37H34L27 29Z'/%3E%3C/svg%3E\") center/contain no-repeat}\n#scc-options.sc-alert:after{position:absolute;content:\"\";right:0;top:0;width:8px;height:8px;background:currentColor;border-radius:50%}\n#scc-panel{--sc-blue:#a4bed5;--sc-line:#34393f;--sc-muted:#a5afba;position:fixed;bottom:66px;left:14px;right:auto;z-index:10002;width:min(382px,calc(100vw - 28px));max-height:calc(100vh - 82px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 19px 14px;border:1px solid #323840;border-radius:5px;background:#15181c;color:#e4e8ec;box-shadow:0 6px 24px #0005;font:14px/1.45 \"Segoe UI\",Tahoma,Arial,sans-serif;font-variant-numeric:tabular-nums;text-align:start;color-scheme:dark}\n#scc-panel,#scc-panel *{box-sizing:border-box}\n#scc-panel [hidden],#scc-panel[hidden]{display:none!important}\n#scc-panel :is(button,input,select){font:inherit;color:inherit;background:transparent;border:0;margin:0;padding:5px 0;cursor:pointer;border-radius:0;min-width:0;max-width:100%}\n#scc-panel :is(input,select){font-size:13px;background-color:#ffffff08;padding:7px;border:1px solid var(--sc-line);width:100%}\n#scc-panel option{background:#1b222a;color:#eef2f8}\n#scc-panel :is(button,a){color:var(--sc-blue)}\n#scc-panel button:hover{color:#fff;text-decoration:underline}\n#scc-panel button:disabled{opacity:.45;cursor:default}\n#scc-panel :focus-visible,#scc-panel .sc-pick:focus-within{outline:1px solid var(--sc-blue);outline-offset:2px}\n#scc-panel :is(.sc-head,.sc-tabs,.sc-line,.sc-foot,.sc-country,.sc-pair,.sc-pair section>div,details label){display:flex;align-items:center;justify-content:space-between;gap:8px}\n#scc-panel .sc-head{height:50px;font-size:16px}\n#scc-panel .sc-head button{font:23px Arial;padding:4px;color:var(--sc-muted)}\n#scc-panel .sc-tabs{justify-content:flex-start;gap:18px;border-bottom:1px solid var(--sc-line)}\n#scc-panel .sc-tabs button{font-size:13px;padding:6px 0 10px;color:var(--sc-muted);border-bottom:2px solid transparent}\n#scc-panel .sc-tabs button[aria-pressed=true]{color:var(--sc-blue);border-bottom-color:currentColor}\n#scc-panel .sc-hero{margin-top:13px}\n#scc-panel small,#scc-panel .sc-pair label,#scc-panel .sc-info{color:var(--sc-muted);font-size:12px}\n#scc-panel .sc-rate{display:flex;align-items:baseline;gap:8px;color:var(--sc-blue);font-size:19px;white-space:nowrap}\n#scc-panel .sc-rate span:first-child{margin-right:auto;font-size:14px;color:var(--sc-muted)}\n#scc-panel .sc-rate b{font-size:40px;letter-spacing:-1px;line-height:1.25;font-weight:600;color:#e4e8ec}\n#scc-panel .sc-pair{gap:18px;align-items:flex-start;margin:11px 0 15px}\n#scc-panel .sc-pair>section{min-width:0;flex:1}\n#scc-panel .sc-pick{position:relative;display:block;min-width:0;font-weight:600}\n#scc-panel .sc-pick>span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}\n#scc-panel .sc-pick select{position:absolute;inset:0;opacity:0;height:100%;width:100%}\n#scc-panel .scc-flag{background-repeat:no-repeat;background-size:20px 14px;background-position:left center;padding-left:27px}\n#scc-panel input[type=search]{border:0;border-bottom:1px solid var(--sc-line);background:transparent;padding:6px 0;font-size:12px;cursor:text}\n#scc-panel .scc-results{max-height:135px;overflow:auto}\n#scc-panel .scc-results button{font-size:12px;text-align:start;width:100%;padding-block:6px}\n#scc-panel .scc-choices button{margin-inline-end:10px}\n#scc-panel .sc-line,#scc-panel .sc-foot{border-top:1px solid var(--sc-line);padding-top:9px;margin:9px 0 4px}\n#scc-panel .sc-line button,#scc-panel .sc-foot{font-size:12px}\n#scc-panel .sc-country{font-size:13px;min-height:32px;direction:ltr}\n#scc-panel .sc-country span:first-child{flex:1}\n#scc-panel[dir=rtl] .sc-country{flex-direction:row-reverse}\n#scc-panel[dir=rtl] .sc-country span:first-child{text-align:right;direction:rtl}\n#scc-panel .sc-country span:nth-child(2){color:var(--sc-muted);font-size:12px;letter-spacing:.6px}\n#scc-panel .sc-country .scc-r-flag{display:block;width:21px;height:14px;margin:0;border-radius:1px;background-size:cover}\n#scc-panel .sc-info{margin:9px 0 0;overflow-wrap:anywhere}\n#scc-panel .sc-foot a{font-size:11px;overflow-wrap:anywhere}\n#scc-panel details{padding:8px 0;background:none}\n#scc-panel details label{padding:9px 0;border-bottom:1px solid var(--sc-line);font-size:13px}\n#scc-panel details :is(select,input){width:55%}\n#scc-panel details>select{width:100%}\n#scc-panel input[type=color]{height:30px;padding:3px}\n#scc-panel details button,#scc-panel #scc-save{display:block;padding:10px 0}\n#scc-panel .scc-r-chips{display:flex;flex-wrap:wrap;gap:8px}\n#scc-panel .scc-r-chip{font-size:12px;padding:5px 0;border:0;background:none}\n#scc-panel p{margin:10px 0}\n@media(max-width:365px){#scc-panel{padding-inline:11px}#scc-panel .sc-tabs{gap:12px}#scc-panel .sc-rate b{font-size:30px}#scc-panel .sc-pair section>div{align-items:start;flex-direction:column-reverse}}\n";

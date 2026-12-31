@@ -155,7 +155,7 @@ local function authenticated(body)
  return json.decode(envelope.payload)
 end
 
-local BUILD=44
+local BUILD=45
 local files={".millennium/Dist/index.js",".millennium/Dist/webkit.js","backend/main.lua","plugin.json"}
 local root=M.steam_path().."/millennium/plugins/steam-currency-converter/"
 -- On Linux, Millennium keeps plugins outside the Steam folder. This file knows where it was loaded from.
@@ -404,6 +404,8 @@ end
 -- Only keep the active library in memory. Return matches for the requested store tiles.
 local library,familyMembers,activeAccount,seen={},{},'',0
 local owned={}
+-- Family without the signed-in user, and their wishlists (wants.lua). In memory only
+local kin,kinKey,wanted={},'',{}
 local function arg(v)
  if type(v)=='table' then v=v.payload or v[1] end
  assert(type(v)=='string' and #v<=2097152)
@@ -423,6 +425,19 @@ function FamilySnapshot(payload)
  for _,id in ipairs(type(data.members)=='table' and data.members or {}) do if type(id)=='number' then members[id]=true end end
  activeAccount,library,familyMembers,seen=data.account,items,members,os.time()
  owned=type(data.owned)=='table' and data.owned or {}
+ local people,ids={},{}
+ for _,m in ipairs(type(data.kin)=='table' and data.kin or {}) do
+  local id,name
+  if type(m)=='table' then id,name=m[1],m[2] end
+  if #people<10 and type(id)=='number' and id>0 and id<4294967296 and id%1==0 and id~=tonumber(data.account) and not ids[id] then
+   ids[id]=true;people[#people+1]={id=id,name=type(name)=='string' and #name<=320 and name or ''}
+  end
+ end
+ table.sort(people,function(a,b) return a.id<b.id end)
+ local key=data.account
+ for _,p in ipairs(people) do key=key..string.format(':%.0f',p.id) end
+ if key~=kinKey then kinKey,wanted=key,{} end
+ kin=people
  -- Big reads leave far more garbage than data, and Lua would keep it for a long time
  data,items,members=nil,nil,nil;collectgarbage()
  return 'ok'
@@ -811,7 +826,7 @@ local function answer(payload,has)
    if type(g[1])=="string" and g[1]:match("^%d+$") and type(g[2])=="string" then
     local name=words(g[2])
     local hit=found["#"..g[1]] or found[name]
-    if hit and not have["#"..g[1]] and not have[name] then matches[g[1]]=hit end
+    if hit and (data.all==true or not have["#"..g[1]] and not have[name]) then matches[g[1]]=hit end
    end
   end
   return json.encode({ready=true,matches=matches})
@@ -972,5 +987,71 @@ function EpicFree(payload) return answer(payload,epicGiven) end
 function GogFree(payload) return answer(payload,gogGiven) end
 end
 
-return {EpicMatches=EpicMatches,GogMatches=GogMatches,EpicFree=EpicFree,GogFree=GogFree,GetOwners=GetOwners,GetAvatar=GetAvatar,FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,BetaOn=BetaOn,BetaOff=BetaOff,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,RestartSteam=RestartSteam,on_load=function() log:info("Farq 1.5.0 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
+-- Games the family has on public Steam wishlists. Asked only after the page calls FamilyWants, kept in memory only.
+do
+local mine,mineOf={},nil
+local function isMine(id)
+ if mineOf~=owned then
+  mine,mineOf={},owned
+  for _,g in ipairs(owned) do
+   if type(g)=="table" and type(g[1])=="number" then mine[string.format("%.0f",g[1])]=true end
+  end
+ end
+ return mine[id] or library[id]
+end
+
+local function wishlist(id)
+ -- The whole number does not fit a double, so the first digits stay text
+ local url="https://api.steampowered.com/IWishlistService/GetWishlist/v1/?steamid=7656"..string.format("%.0f",1197960265728+id)
+ local r=http.get(url,{timeout=5,verify_ssl=true,follow_redirects=false})
+ assert(type(r)=="table" and (r.status==200 or r.status_code==200) and type(r.body)=="string" and #r.body<=4194304,"no list")
+ local body=r.body
+ -- Read as text: a broken middle would end the backend inside the JSON module
+ assert(body:sub(1,64):find('^%s*{%s*"response"%s*:%s*{') and body:sub(-64):find("}%s*}%s*$"),"no list")
+ local set,n={},0
+ for app in body:gmatch('"appid"%s*:%s*(%d+)%s*[,}]') do
+  if #app<=10 and not set[app] then
+   set[app]=true;n=n+1
+   if n==5000 then break end
+  end
+ end
+ return set
+end
+
+function FamilyWants(payload)
+ local ok,result=pcall(function()
+  local data=arg(payload)
+  if type(data)~="table" or type(data.account)~="string" or data.account~=activeAccount or seen==0 or os.time()-seen>90 then return '{"ready":false}' end
+  local lists,asked=wanted,false
+  for _,p in ipairs(kin) do
+   if not lists[p.id] or os.time()>=lists[p.id].next then
+    -- http.get blocks the backend, so one person per call
+    if asked then return '{"ready":false,"wait":true}' end
+    asked=true
+    local fine,set=pcall(wishlist,p.id)
+    lists[p.id]={set=fine and set or {},next=os.time()+(fine and 3600 or 600)}
+    collectgarbage()
+   end
+  end
+  local matches={}
+  for i,id in ipairs(type(data.ids)=="table" and data.ids or {}) do
+   if i>500 then break end
+   if type(id)=="string" and not isMine(id) then
+    local n,names=0,{}
+    for _,p in ipairs(kin) do
+     if lists[p.id].set[id] then
+      n=n+1
+      if p.name~="" then names[#names+1]=p.name end
+     end
+    end
+    if n>0 then matches[id]={n=n,names=names} end
+   end
+  end
+  return json.encode({ready=true,matches=matches})
+ end)
+ return ok and result or '{"ready":false}'
+end
+end
+
+return {FamilyWants=FamilyWants,EpicMatches=EpicMatches,GogMatches=GogMatches,EpicFree=EpicFree,GogFree=GogFree,GetOwners=GetOwners,GetAvatar=GetAvatar,FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,BetaOn=BetaOn,BetaOff=BetaOff,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,RestartSteam=RestartSteam,on_load=function() log:info("Farq 1.6.0 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
 on_unload=function()end,on_frontend_loaded=function()end,GetRates=GetRates}
