@@ -32,6 +32,9 @@ const sel={
 const button=document.createElement('button');
 button.type='button';button.id='scc-options';
 const marked=new Set(),pending=new Set();
+// A request Steam never answers must not hold a feature for good
+const fetch=(url,more)=>window.fetch(url,{signal:AbortSignal.timeout(20000),...more});
+const faults={};let cartLost=0;
 const valid=()=>fx && fx.fetched*1000<=Date.now()+60000 && Date.now()<fx.expires;
 
 const steamIds='USD GBP EUR CHF RUB PLN BRL JPY NOK IDR MYR PHP SGD THB VND KRW TRY UAH MXN CAD AUD NZD CNY INR CLP PEN COP ZAR HKD TWD SAR AED SEK ARS ILS BYN KZT KWD QAR CRC UYU BGN HRK CZK DKK HUF RON'.split(' ');
@@ -80,9 +83,14 @@ function kwdGrouped(raw,num,english){
  return /^\d{1,3}([.,])\d{3}(?:\1\d{3})+$/.test(num)||
   (/^\d{1,3},\d{3}$/.test(num)&&(raw.includes('٬')||english));
 }
+// "$.50" is 0.50
+const zero=t=>t.replace(/(^|\p{Sc}) ?(?=[.,]\d{1,2}(?!\d))/u,'$10');
+// Three digits after the sign a currency uses for its cents ("$1.005", "1,005€") can be read two ways, so they are not read
+const commaCents='EUR RUB PLN BRL NOK TRY UAH ARS SEK BYN DKK CZK HUF RON'.split(' '),wholeMoney='IDR VND CLP COP CRC UYU KZT'.split(' ');
+function unclear(num,code){return digits(code)===2&&!wholeMoney.includes(code)&&(commaCents.includes(code)?/^\d{1,3},\d{3}$/:/^\d{1,3}\.\d{3}$/).test(num)}
 function parsePrice(raw){
  if(raw.length>85||!/[0-9٠-٩]/.test(raw))return null;
- const t=normalize(raw).replace(/([.,])[-\u2013]{1,2}(?=\D*$)/,'$100');
+ const t=zero(normalize(raw)).replace(/([.,])[-\u2013]{1,2}(?=\D*$)/,'$100');
  const m=t.match(/^([^0-9]*)(\d(?:[\d., '’]*\d)?)([^0-9]*)$/);
  if(!m)return null;
  const left=token(m[1]),right=token(m[3]);
@@ -96,6 +104,7 @@ function parsePrice(raw){
  if(!code){ambiguous=true;for(const c of options)candidates.add(c);return null}
  if(!options.includes(code))return null;
  let num=m[2],decimals=code==='KWD'?3:2;
+ if(unclear(num,code))return null;
  let tail=num.match(/[.,](\d{1,3})$/);
  let fraction='';
  if(tail&&tail[1].length<=decimals&&!(code==='KWD'&&kwdGrouped(raw,num,/^en(?:glish)?$/i.test(rawLanguage)))){
@@ -317,7 +326,8 @@ function status(){
  const wrong=!!actual&&actual!==source;
  suggest(needs&&enabled&&valid());
  const rateMissing=valid()&&(missing||!fx.rates[target]||(code&&code!==target&&!fx.rates[code]));
- const v=!enabled?'OFF':failed||rateMissing||wrong?'⚠':!valid()?'…':needs?'?':'✓';
+ const lost=enabled&&(cartLost>2||Object.values(faults).some(n=>n>2));
+ const v=!enabled?'OFF':failed||rateMissing||wrong||lost?'⚠':!valid()?'…':needs?'?':'✓';
  const set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
  set(button,target+' '+v);
  set(toggle,enabled?tx('إيقاف العرض','Hide conversions'):tx('تفعيل العرض','Show conversions'));
@@ -328,8 +338,9 @@ function status(){
  if(valid()&&fx.provider==='cdn')t+=' · '+tx('مصدر احتياطي','Backup source');
  if(valid())t+=' · '+new Date(fx.stamp).toISOString().slice(0,10);
  if(enabled&&valid()&&wrong)t='\u26a0 '+source+' \u2260 '+actual+' \u00b7 '+tx('عملة المتجر غلط، اختر تلقائي','Wrong store currency, choose Auto');
+ if(lost)t='⚠ '+tl('فيه شي من فرق ما قدر يقرأ هذي الصفحة. يمكن Steam غيّرها. أعد تحميلها، وإذا ما ضبطت انتظر تحديث فرق.','Part of Farq could not read this page. Steam may have changed it. Reload it, and if that does not help, wait for a Farq update.','Una parte de Farq no pudo leer esta página. Puede que Steam la haya cambiado. Recárgala y, si sigue igual, espera una actualización de Farq.','Farq 的部分功能无法读取此页面，Steam 可能已更改页面。请重新加载；如仍无效，请等待 Farq 更新。');
  button.title=t;
- if(valid()&&code&&!wrong&&!failed&&!missing&&enabled&&code!==target&&fx.rates[code]&&fx.rates[target])set(description,(fx.provider==='cdn'?tx('مصدر احتياطي','Backup source')+' · ':'')+new Date(fx.stamp).toISOString().slice(0,10));
+ if(valid()&&code&&!wrong&&!lost&&!failed&&!missing&&enabled&&code!==target&&fx.rates[code]&&fx.rates[target])set(description,(fx.provider==='cdn'?tx('مصدر احتياطي','Backup source')+' · ':'')+new Date(fx.stamp).toISOString().slice(0,10));
  else set(description,t);
  refreshCurrencyPanel();
 }
@@ -545,10 +556,9 @@ async function refresh(){
  }finally{clearTimeout(timeout);if(id===serial){busy=false;status();if(valid())sync()}}
 }
 // Each feature runs on its own. After three unexpected errors it stays off until the page reloads.
-const faults={};
 function guard(name,run,undo){
  if(faults[name]>=3)return;
- const fail=()=>{faults[name]=(faults[name]||0)+1;undo()};
+ const fail=()=>{faults[name]=(faults[name]||0)+1;undo();if(faults[name]===3)status()};
  try{Promise.resolve(run()).catch(fail)}catch{fail()}
 }
 const safeTheme=()=>guard('theme',theme,()=>{themeSheet.textContent='';tint.disabled=false});
@@ -843,8 +853,8 @@ function regionId(e){
  if(/^\d+$/.test(bundle||''))return 'b'+bundle;
  const sub=e.closest(sel.purchase)?.querySelector('input[name="subid"]')?.value;
  if(/^\d+$/.test(sub||''))return 's'+sub;
- const app=e.closest('[data-ds-appid]')?.getAttribute('data-ds-appid');
- return /^\d+$/.test(app||'')?'a'+app:'';
+ const row=e.closest('[data-ds-packageid],[data-ds-appid]'),pack=row?.getAttribute('data-ds-packageid'),app=row?.getAttribute('data-ds-appid');
+ return /^\d+$/.test(pack||'')?'s'+pack:/^\d+$/.test(app||'')?'a'+app:'';
 }
 function regionBadge(e,value){
  const cc=region.value;
@@ -1015,7 +1025,7 @@ async function compare(){
 box.dir=ar?'rtl':'ltr';box.dataset.ready='1';
  const top=item('div','',box),grid=item('div','',top);top.className='scc-w-top';grid.className='scc-w-grid';
  const tagOf=(val,parent)=>{if(a){const d=(val-a)/a*100;item('span',Math.abs(d)<5?'=':iso((d<0?'-':'+')+Math.round(Math.abs(d))+'%'),parent).className='scc-r-tag '+(Math.abs(d)<5?'same':d<0?'low':'high')}};
- gameCell(tx('سعرك','Your price'),!own?tx('غير متوفرة','Not sold'):a===null?iso(own.final_formatted):iso(money(a,target)),grid,own&&iso(own.final_formatted));
+ gameCell(tx('سعرك','Your price'),ownRes.status==='rejected'?tx('تعذّر الجلب','Unavailable'):!own?tx('غير متوفرة','Not sold'):a===null?iso(own.final_formatted):iso(money(a,target)),grid,own&&iso(own.final_formatted));
  if(bestVal!==null){
   const best=rows.find(r=>r.val===bestVal),c=gameCell(tl('أرخص منطقة','Cheapest region','Región más barata','最低价地区'),ownBest?tl('منطقتك','Yours','La tuya','你的地区'):iso(money(bestVal,target)),grid,ownBest?'':regionName(best.cc));c.classList.add('scc-g-best');
   if(!ownBest){regionFlag(best.cc,c.lastChild);tagOf(bestVal,c)}
@@ -1038,6 +1048,7 @@ box.dir=ar?'rtl':'ltr';box.dataset.ready='1';
  const label=p=>p.currency===target||!fx.rates[p.currency]?iso(p.final_formatted):iso(p.final_formatted)+' ≈ '+iso(money(conv(p),target));
  shareButton(end,{...cover(),own:a?{cc:ownCc,text:label(own),best:ownBest}:null,rows:rows.filter(r=>r.status==='ok').map(r=>({cc:r.cc,text:label(r.price),d:a?(r.val-a)/a*100:undefined,best:!ownBest&&r.val===bestVal}))});
  regionDone=true;joinGame(anchor);
+ if(ownRes.status==='rejected')setTimeout(()=>{if(regionKey===key)regionKey=''},60000);
 }
 function clean(t){return (t||'').replace(/\s+/g,' ').trim()}
 const iso=t=>'\u2066'+t+'\u2069';
@@ -1047,16 +1058,20 @@ function compareRegions(){const own=ownCountry();return region.value==='off'?[]:
 const goodStock=v=>(v.cents===null||Number.isSafeInteger(v.cents)&&v.cents>0&&Number.isFinite(v.full)&&Number.isFinite(v.off))&&typeof v.name==='string'&&typeof v.cover==='string'&&Array.isArray(v.apps)&&v.apps.every(Number.isSafeInteger)&&(v.pack===undefined||Number.isSafeInteger(v.pack));
 const stock=new Map(savedList('scc-stock',/^[a-z]{2}\|[asb]\d+$/,goodStock));
 const curList=new Map(savedList('scc-currency',/^[a-z]{2}$/,v=>codes.includes(v.code),21600000)),storeCurrency=new Map([...curList].map(([cc,v])=>[cc,Promise.resolve(v.code)]));
+// The price on the game's own page. Steam's best_purchase_option can be a bundle that costs less,
+// and a hub page (Call of Duty) that only sells other games has none
+const gameOption=x=>x.is_free||!x.best_purchase_option?null:x.purchase_options?x.purchase_options.find(o=>o.packageid):x.best_purchase_option;
 async function storeItems(cc,keys,art=false){
  const need=[...new Set(keys)].filter(k=>{const r=stock.get(cc+'|'+k);return !r||Date.now()>r.until||art&&!r.art});
  const parts=[];for(let i=0;i<need.length;i+=50)parts.push(need.slice(i,i+50));
  const load=async part=>{
   const ids=part.map(k=>({[{a:'appid',s:'packageid',b:'bundleid'}[k[0]]]:Number(k.slice(1))}));
-  const r=await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json='+encodeURIComponent(JSON.stringify({ids,context:{language:'english',country_code:cc.toUpperCase()},data_request:art?{include_assets:true}:{}})),{credentials:'omit'});
+  const r=await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json='+encodeURIComponent(JSON.stringify({ids,context:{language:'english',country_code:cc.toUpperCase()},data_request:{include_all_purchase_options:true,...art&&{include_assets:true}}})),{credentials:'omit'});
   if(!r.ok)throw Error();
-  const found=new Map(((await r.json()).response?.store_items||[]).map(x=>['asb'[x.item_type]+x.id,x]));
+  const list=(await r.json()).response?.store_items;if(!Array.isArray(list))throw Error(); // no data is a failure, not "nothing for sale"
+  const found=new Map(list.map(x=>['asb'[x.item_type]+x.id,x]));
   for(const k of part){
-   const x=found.get(k),p=x?.success===1&&!x.unvailable_for_country_restriction?x.best_purchase_option:null,cents=Number(p?.final_price_in_cents);
+   const x=found.get(k),p=x?.success===1&&!x.unvailable_for_country_restriction?(k[0]==='a'?gameOption(x):x.best_purchase_option):null,cents=Number(p?.final_price_in_cents);
    stock.set(cc+'|'+k,{until:Date.now()+(x?600000:60000),art,apps:x?.included_appids||[],pack:p?.packageid,name:String(x?.name||'').slice(0,120),cover:x?.assets?.small_capsule&&x.assets.asset_url_format?'https://shared.fastly.steamstatic.com/store_item_assets/'+String(x.assets.asset_url_format).replace('${FILENAME}',()=>x.assets.small_capsule):'',cents:Number.isSafeInteger(cents)&&cents>0?cents:null,full:Number(p?.original_price_in_cents)||cents,off:Number(p?.discount_pct)||0});
   }
  };
@@ -1080,8 +1095,9 @@ function readCart(data){
  return {items:(q.line_items||[]).map(id).filter(Boolean),own:(q.line_items||[]).filter(x=>!x.flags?.is_gift).map(id).filter(Boolean),text:clean(q.subtotal?.formatted_amount),cents:Number(q.subtotal?.amount_in_cents)||0};
 }
 async function fetchCart(){
- const r=await fetch('/cart/',{cache:'no-store'});if(!r.ok)throw Error();
- return readCart(JSON.parse(new DOMParser().parseFromString(await r.text(),'text/html').getElementById('valve-ssr-data').textContent));
+ let html;
+ try{const r=await fetch('/cart/',{cache:'no-store'});if(!r.ok)throw Error();html=await r.text()}catch{throw Object.assign(Error(),{away:true})}
+ return readCart(JSON.parse(new DOMParser().parseFromString(html,'text/html').getElementById('valve-ssr-data').textContent));
 }
 function findTotal(text){
  if(!text)return null;
@@ -1094,9 +1110,11 @@ function findTotal(text){
  }
  return hit;
 }
+// After three tries the panel says so, instead of the cart tools only being gone
+function cartSeen(fine){const was=cartLost>2;cartLost=fine?0:cartLost+1;if(was!==cartLost>2)status()}
 async function cartCompare(){
  const list=compareRegions();
- if(!/^\/cart\/?$/.test(location.pathname)||!enabled||setup||!valid()||!fx.rates[target]||(!list.length&&!document.querySelector(walletBox)&&!limitNow())){detach(cartBox);cartBox=null;cartKey='';return}
+ if(!/^\/cart\/?$/.test(location.pathname)||!enabled||setup||!valid()||!fx.rates[target]||(!list.length&&!document.querySelector(walletBox)&&!limitNow())){detach(cartBox);cartBox=null;cartKey='';cartSeen(true);return}
  if(cartBusy||window.SSR&&!window.SSR.hydrated)return;
  cartBusy=true;
  try{
@@ -1106,10 +1124,10 @@ async function cartCompare(){
    cartNext=Date.now()+Math.min(10000*2**cartMiss++,600000);
    try{cartData=readCart(window.SSR)}catch{}
    if(!cartData)cartData=await fetchCart();
-   if(!cartData)return;
+   if(!cartData){cartSeen(!steamId());return}
   }
   if(!cartData.items.length){
-   detach(cartBox);cartBox=null;cartKey='';
+   cartSeen(true);detach(cartBox);cartBox=null;cartKey='';
    if(document.hidden||Date.now()<emptyCartNext)return;
    // Some pages leave SSR untouched. Only retry if a cart item has appeared.
    if(!document.querySelector('a[href*="/app/"],a[href*="/sub/"],a[href*="/bundle/"]'))return;
@@ -1123,8 +1141,9 @@ async function cartCompare(){
   if(cartData.items.length&&(!cartTotal||clean(cartTotal.textContent)!==cartData.text)){
    detach(cartBox);cartBox=null;cartKey='';
    if(Date.now()<cartNext||document.hidden)return;
-   cartNext=Date.now()+Math.min(4000*2**cartMiss++,600000);cartData=await fetchCart()||cartData;return;
+   cartNext=Date.now()+Math.min(4000*2**cartMiss++,600000);cartData=await fetchCart()||cartData;cartSeen(false);return;
   }
+  cartSeen(true);
   if(!list.length)return;
   cartMiss=0;
   const own=ownCountry();if(!own)return;
@@ -1141,7 +1160,7 @@ async function cartCompare(){
   const wide=spot.offsetWidth*1.35;
   for(let i=0;i<5;i++){const p=spot.parentElement;if(!p||p===document.body||p.offsetWidth>wide||p.querySelector(sel.cartItem))break;spot=p}
   spot.after(cartBox);
- }catch{cartNext=Date.now()+Math.min(15000*2**cartMiss++,600000)}finally{cartBusy=false}
+ }catch(e){cartNext=Date.now()+Math.min(15000*2**cartMiss++,600000);if(!e?.away)cartSeen(!steamId())}finally{cartBusy=false}
 }
 async function cartBuild(cart,own,list){
  const [mine,ownCur]=await Promise.all([storeItems(own,cart.items),currencyOf(own)]);
@@ -1210,7 +1229,8 @@ async function wishlistBudget(){
   if(Date.now()>=wishNext&&(!wishIds||!document.hidden)){
    wishNext=Date.now()+60000;
    const r=await fetch('/dynamicstore/userdata/?t='+Date.now());if(!r.ok)throw Error();
-   wishIds=((await r.json()).rgWishlist||[]).map(n=>'a'+n);
+   const list=(await r.json()).rgWishlist;if(!Array.isArray(list))throw Error();
+   wishIds=list.map(n=>'a'+n);
   }
   if(!wishIds)return;
   const own=ownCountry();if(!own)return;
@@ -1222,7 +1242,7 @@ async function wishlistBudget(){
    const [get,cur]=await Promise.all([storeItems(own,wishIds,true),currencyOf(own)]);
    if(!fx.rates[cur])return;
    const priced=wishIds.map(get).filter(p=>p.cents),sale=priced.filter(p=>p.off>0);
-   const sum=(a,f)=>a.reduce((n,p)=>n+p[f],0);
+   const sum=(a,f)=>[...new Map(a.map((p,i)=>[p.pack||i,p[f]])).values()].reduce((n,c)=>n+c,0);
    const box=document.createElement('div');box.id='scc-wish';box.dir=ar?'rtl':'ltr';
    const top=item('div','',box),grid=item('div','',top);top.className='scc-w-top';grid.className='scc-w-grid';
    const some=n=>tl(' ('+n+')',n===1?', 1 game':', '+n+' games',n===1?', 1 juego':', '+n+' juegos','，'+n+' 款');
@@ -1364,8 +1384,9 @@ function theme(){
 }
 // ---- Budget tools: spending, price history, price targets, best basket, sale dates ----
 const DAY=86400000;
-const read=k=>{try{const v=JSON.parse(localStorage.getItem(k));return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}};
-const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const unsaved=new Map();
+const read=k=>{try{const v=JSON.parse(unsaved.get(k)??localStorage.getItem(k));return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}};
+const write=(k,v)=>{const s=JSON.stringify(v);try{localStorage.setItem(k,s);unsaved.delete(k);return true}catch{unsaved.set(k,s);return false}};
 const today=()=>{const d=new Date();return Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/DAY)};
 const dayText=d=>new Date(d*DAY).toLocaleDateString(lang==='ar'?'ar-u-nu-latn-ca-gregory':lang,{timeZone:'UTC',day:'numeric',month:'long'});
 function ago(d){
@@ -1374,7 +1395,13 @@ function ago(d){
 }
 const days=n=>lang==='ar'?(n===1?'يوم واحد':n===2?'يومين':n<11?n+' أيام':n+' يوم'):lang==='zh'?n+' 天':n+(lang==='es'?(n===1?' día':' días'):n===1?' day':' days');
 function amountOf(text){
- const s=normalize(text).replace(/ /g,''),n=Number((/\.\d{3},\d{1,2}$/.test(s)?s.replace(/\./g,''):s).replace(/,(?=\d{1,2}$)/,'.').replace(/,/g,''));
+ let s=zero(normalize(text)).replace(/[.,]$/,'');
+ if(/\d [\d.,]/.test(s)&&!/^\d{1,3}(?: \d{3})+(?:[.,]\d+)?$/.test(s)||/^[1-9]/.test(s)&&unclear(s,target))return 0;
+ s=s.replace(/ /g,'');
+ // 1,,2 and 1,234,56 are typing mistakes, 0,500 and 1234,567 can be read two ways. India writes 1,23,456
+ if(/^[\d.,]+$/.test(s)&&!/^(?:\d+(?:\.\d*|,\d{0,2})?|[1-9]\d{0,2}(?:,\d{2,3})*,\d{3}(?:\.\d*)?|\d{1,3}(?:\.\d{3})+(?:,\d{0,2})?)$/.test(s))return 0;
+  if(digits(target)!==3&&/^[1-9]\d{0,2}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
+  const n=Number((/\.\d{3},\d{1,2}$/.test(s)?s.replace(/\./g,''):s).replace(/,(?=\d{1,2}$)/,'.').replace(/,/g,''));
  return Number.isFinite(n)&&n>0&&n<=1e9?n:0;
 }
 const rateOf=(a,b)=>a===b?1:fx?.rates[a]&&fx.rates[b]?fx.rates[b]/fx.rates[a]:0;
@@ -1412,28 +1439,45 @@ function saleHint(discounted){
 }
 
 // Prices the user has seen: {app:[[firstDay,lastDay,cents,currency],...]}
-const historyKey='scc-history-v1',targetKey='scc-targets-v1';
-const goodRun=r=>Array.isArray(r)&&r.length===4&&r.slice(0,3).every(Number.isSafeInteger)&&r[2]>0&&codes.includes(r[3]);
+const historyKey='scc-history-v1',oldTargets='scc-targets-v1';
+// Each account has its own targets
+const targetKey=()=>{const id=steamId();return oldTargets+'-'+(id||'out')};
+const goodRun=r=>Array.isArray(r)&&(r.length===4||r.length===5&&/^[a-z]{2}$/.test(r[4]))&&r.slice(0,3).every(Number.isSafeInteger)&&r[2]>0&&codes.includes(r[3]);
 const runsOf=(all,app)=>Array.isArray(all[app])?all[app].filter(goodRun):[];
-function remember(app,cents,cur){
- const all=read(historyKey),runs=runsOf(all,app),now=today(),last=runs[runs.length-1];
- if(last&&last[2]===cents&&last[3]===cur){if(last[1]>=now)return runs;last[1]=now}
- else runs.push([now,now,cents,cur]);
- all[app]=runs.slice(-12);
+// Steam has one price list for each currency, only dollars differ between countries. What was saved before 1.7 has no country
+const sameShop=(r,cur,cc)=>r[3]===cur&&(cur!=='USD'||r[4]===cc);
+function remember(app,cents,cur,cc){
+ const all=read(historyKey),runs=runsOf(all,app),now=today(),last=runs.findLast(r=>sameShop(r,cur,cc));
+ if(last&&last[2]===cents){if(last[1]>=now&&last[4])return runs;last[1]=now;last[4]=cc}
+ else runs.push([now,now,cents,cur,cc]);
+ const mine=runs.filter(r=>sameShop(r,cur,cc)).slice(0,-12);all[app]=runs.filter(r=>!mine.includes(r));
  const ids=Object.keys(all);
  if(ids.length>400){
-  const age=id=>{const r=runsOf(all,id);return r.length?r[r.length-1][1]:0};
+  const age=id=>Math.max(0,...runsOf(all,id).map(r=>r[1]));
   for(const id of ids.filter(id=>id!==app).sort((a,b)=>age(a)-age(b)).slice(0,ids.length-400))delete all[id];
  }
  write(historyKey,all);return all[app];
 }
 const goodTarget=t=>t&&Number.isFinite(t.n)&&t.n>0&&codes.includes(t.code);
-function targets(){const all=read(targetKey);for(const id of Object.keys(all))if(!/^\d+$/.test(id)||!goodTarget(all[id]))delete all[id];return all}
+// Before 1.7 all accounts shared one list. It moves once, to the first account that opens the store, without the prices read for who knows which
+function moveTargets(key){
+ try{
+  if(!steamId()||localStorage.getItem(oldTargets)===null)return;
+  // Moved already, or a full storage refused the move and took the list later
+  if(localStorage.getItem(key)!==null)return localStorage.removeItem(oldTargets);
+  if(unsaved.has(key))return;
+ }catch{return}
+ const all=read(oldTargets);
+ for(const id of Object.keys(all))if(goodTarget(all[id])){const {n,code,name,seen,seenCur}=all[id];all[id]={n,code,name,...seen&&{seen,seenCur}}}
+ if(write(key,all))try{localStorage.removeItem(oldTargets)}catch{}
+}
+function targets(){const key=targetKey();moveTargets(key);const all=read(key);for(const id of Object.keys(all))if(!/^\d+$/.test(id)||!goodTarget(all[id]))delete all[id];return all}
 const reached=(t,cents,cur)=>{const k=rateOf(cur,t.code),d=Math.max(2,digits(t.code));return !!k&&cents>0&&Number(roundFixed(cents/100*k,d))<=Number(roundFixed(t.n,d))};
 // Records the latest price. An alert comes back only after Steam's price has changed, not when the exchange rate moves.
-function settle(t,cents,cur){
- t.cents=cents;t.cur=cur;t.at=Date.now();
- if(t.seen&&(t.seenCur!==cur||cents!==t.seen)){t.seen=0;t.seenCur=''}
+// shortcut: one "seen" per game. Two regions that both reach a target can show it once more after a switch, keep one per region if reported
+function settle(t,cents,cur,cc){
+ t.cents=cents;t.cur=cur;t.cc=cc;t.at=Date.now();
+ if(t.seen&&(!t.seenCc||t.seenCc===cc)&&(t.seenCur!==cur||cents!==t.seen)){t.seen=0;t.seenCur=''}
 }
 function setTarget(app,n,name,p,cur){
  const all=targets();
@@ -1441,15 +1485,15 @@ function setTarget(app,n,name,p,cur){
  else if(!all[app]&&Object.keys(all).length>=50)return false;
  else{
   const t=all[app]={n,code:target,name:String(name||'').slice(0,120)};
-  if(p){settle(t,p.cents,cur);if(reached(t,p.cents,cur)){t.seen=p.cents;t.seenCur=cur}}
+  if(p){const cc=ownCountry();settle(t,p.cents,cur,cc);if(reached(t,p.cents,cur)){t.seen=p.cents;t.seenCur=cur;t.seenCc=cc}}
  }
- write(targetKey,all);alertKey='';watchKey='';renderBudget();return true;
+ const saved=write(targetKey(),all);alertKey='';watchKey='';renderBudget();return saved||null;
 }
 let targetNext=0,targetBusy=false;
 async function checkTargets(){
  if(!usable()||alertMode.value==='off'||document.hidden||targetBusy||Date.now()<targetNext)return;
  targetNext=Date.now()+60000;
- const own=ownCountry(),due=Object.entries(targets()).filter(([,t])=>!(t.at>Date.now()-1800000&&t.at<=Date.now())).map(([id])=>id);
+ const own=ownCountry(),due=Object.entries(targets()).filter(([,t])=>t.cc!==own||!(t.at>Date.now()-1800000&&t.at<=Date.now())).map(([id])=>id);
  if(!own||!due.length)return;
  targetBusy=true;
  try{
@@ -1457,15 +1501,17 @@ async function checkTargets(){
   const all=targets();
   for(const id of due){
    const p=get('a'+id),t=all[id];if(!t)continue;
-   if(p?.cents&&p.pack)settle(t,p.cents,cur);else{t.at=Date.now();t.cents=0}
+   if(p?.cents&&p.pack)settle(t,p.cents,cur,own);else{t.at=Date.now();t.cc=own;t.cents=0}
   }
-  write(targetKey,all);renderBudget();showAlerts();
+  write(targetKey(),all);renderBudget();showAlerts();
  }catch{targetNext=Date.now()+300000}finally{targetBusy=false}
 }
+const elsewhere=(cc,own)=>!!(cc&&own&&cc!==own);
 const alertBox=document.createElement('div');alertBox.id='scc-alert';alertBox.dir=ar?'rtl':'ltr';alertBox.setAttribute('role','status');
 let alertKey='';
 function showAlerts(){
- const hits=Object.entries(usable()&&alertMode.value!=='off'?targets():{}).filter(([,t])=>t.cents&&!t.seen&&reached(t,t.cents,t.cur));
+ // A price read for an account in another country is not this one's
+ const own=ownCountry(),hits=Object.entries(usable()&&alertMode.value!=='off'?targets():{}).filter(([,t])=>own&&t.cents&&t.cc===own&&!(t.seen&&!elsewhere(t.seenCc,own))&&reached(t,t.cents,t.cur));
  const key=hits.map(([id,t])=>id+':'+t.cents+':'+t.n).join()+'|'+decimals.value;
  if(!hits.length){alertKey='';if(alertBox.isConnected)detach(alertBox);return}
  if(key===alertKey&&alertBox.isConnected)return;
@@ -1473,7 +1519,7 @@ function showAlerts(){
  const head=item('div','',alertBox);head.className='sc-row';
  item('b',tl('وصلت للسعر اللي تبيه','Price target reached','Precio deseado alcanzado','已到目标价'),head);
  const x=item('button','×',head);x.type='button';x.setAttribute('aria-label',tx('إغلاق','Close'));
- x.onclick=()=>{const now=targets();for(const [id,t] of hits)if(now[id]){now[id].seen=t.cents;now[id].seenCur=t.cur}write(targetKey,now);showAlerts()};
+ x.onclick=()=>{const now=targets();for(const [id,t] of hits)if(now[id]){now[id].seen=t.cents;now[id].seenCur=t.cur;now[id].seenCc=t.cc}write(targetKey(),now);showAlerts()};
  for(const [id,t] of hits.slice(0,3)){
   const row=item('div','',alertBox);row.className='sc-row';
   const a=item('a',t.name||'App '+id,row);a.dir='auto';a.href='/app/'+id+'/';
@@ -1537,10 +1583,10 @@ async function watchGame(){
   const p=get('a'+app);
   if(!usable()||pageApp()!==app||!anchor.isConnected||watchMode.value==='off')return;
   if(!p?.cents||!p.pack||!rateOf(cur,target)){dropWatch();watchNext=Date.now()+60000;return}
-  const runs=remember(app,p.cents,cur).filter(r=>r[3]===cur),now=runs[runs.length-1],before=runs[runs.length-2];
+  const runs=remember(app,p.cents,cur,own).filter(r=>sameShop(r,cur,own)),now=runs[runs.length-1],before=runs[runs.length-2];
   const conv=c=>shown(c/100*rateOf(cur,target)),name=clean(document.getElementById('appHubAppName')?.textContent)||p.name;
   const all=targets(),t=all[app];
-  if(t){settle(t,p.cents,cur);t.name=String(name).slice(0,120);write(targetKey,all)}
+  if(t){settle(t,p.cents,cur,own);t.name=String(name).slice(0,120);write(targetKey(),all)}
   const box=document.createElement('div');box.id='scc-history';box.dir=ar?'rtl':'ltr';
   const top=item('div','',box),grid=item('div','',top);top.className='scc-w-top';grid.className='scc-w-grid';
   gameCell(tx('سعرك','Your price'),conv(p.cents),grid,iso(money(p.cents/100,cur)));
@@ -1560,7 +1606,8 @@ async function watchGame(){
   };
   const input=field(want,title,t?plain(t.n*rateOf(t.code,target)):'',n=>{
    const done=setTarget(app,n,name,p,cur);watchKey=key;
-   if(done){input.value=n?plain(n):'';say()}else state.textContent=tl('وصلت للحد (50 لعبة)','Limit reached (50 games)','Límite alcanzado (50 juegos)','已达上限（50 款）');
+   if(done===null)state.textContent=tl('ما انحفظ، تخزين متجر Steam ممتلئ','Not saved, the Steam Store storage is full','No se guardó, el almacenamiento de la tienda está lleno','未保存，Steam 商店的存储空间已满');
+   else if(done){input.value=n?plain(n):'';say()}else state.textContent=tl('وصلت للحد (50 لعبة)','Limit reached (50 games)','Límite alcanzado (50 juegos)','已达上限（50 款）');
   });
   boxUnit(want,input);say();
   const note=saleHint(p.off>0);if(note)item('span',note,row).className='scc-g-sale';
@@ -1668,15 +1715,16 @@ const spendKey='scc-spend-v1',spendCache='scc-spend-cache';
 const spendPref=()=>{const p=read(spendKey)[steamId()];return p&&typeof p==='object'?p:{}};
 function setSpend(change){const id=steamId();if(!id)return;const all=read(spendKey);all[id]={...spendPref(),...change};write(spendKey,all)}
 function historyPrice(raw,prefer){
- const m=normalize(raw).match(/^([^0-9]*)(\d(?:[\d., '’]*\d)?)(?:[.,][-\u2013]{1,2})?([^0-9]*)$/);
+ const m=zero(normalize(raw)).match(/^([^0-9]*)(\d(?:[\d., '’]*\d)?)(?:[.,][-\u2013]{1,2})?([^0-9]*)$/);
  if(!m)return null;
  const sets=[token(m[1]),token(m[3])].filter(Boolean).map(t=>marks.get(t));
  if(!sets.length||sets.some(s=>!s))return null;
  const fit=[...sets[0]].filter(c=>sets.every(s=>s.has(c))),code=fit.length===1?fit[0]:fit.includes(prefer)?prefer:'';
  if(!code)return null;
- let num=m[2],cents='0';const tail=num.match(/[.,](\d{1,3})$/);
+ let num=m[2],cents='0';if(unclear(num,code))return null;const tail=num.match(/[.,](\d{1,3})$/);
  if(tail&&tail[1].length<=(code==='KWD'?3:2)&&!(code==='KWD'&&kwdGrouped(raw,num,true))){cents=tail[1];num=num.slice(0,-tail[0].length)}
- if(!/^(?:\d+|\d{1,3}(?:[., '’]\d{2,3})*)$/.test(num))return null;
+ // India writes 1,23,456
+ if(!(code==='INR'?/^(?:\d+|\d{1,3}(?:[., '’]\d{2,3})*[., '’]\d{3})$/:/^(?:\d+|\d{1,3}(?:[., '’]\d{3})*)$/).test(num))return null;
  const n=Number(num.replace(/\D/g,'')+'.'+cents);
  return Number.isFinite(n)?{n,code}:null;
 }
@@ -1847,7 +1895,7 @@ function drawBudget(){
  for(const app of ids){
   const t=list[app],row=item('div','',ts),name=t.name||'App '+app;row.className='sc-row';
   const a=item('a',name,row);a.dir='auto';a.href='/app/'+app+'/';
-  const v=item('span','',row),hit=t.cents&&reached(t,t.cents,t.cur);
+  const v=item('span','',row),hit=t.cents&&t.cc&&t.cc===ownCountry()&&reached(t,t.cents,t.cur);
   item('span',hit?tl('وصلت','Reached','Alcanzado','已到')+' '+iso(money(t.cents/100*rateOf(t.cur,t.code),t.code)):iso(money(t.n,t.code)),v).className=hit?'sc-good':'';
   link('×',v,()=>{setTarget(app,0);dropWatch()}).setAttribute('aria-label',tl('حذف','Remove','Quitar','移除')+' '+name);
  }
@@ -1859,7 +1907,7 @@ function drawBudget(){
  if(!coming.length)item('p',tl('ما فيه مواعيد معلنة في هذي النسخة.','No announced dates in this version.','No hay fechas anunciadas en esta versión.','此版本没有已公布的日期。'),cs);
  const clear=link(tl('حذف سجل الأسعار والأسعار المستهدفة','Delete price history and targets','Borrar historial de precios y objetivos','删除价格记录和目标'),ts,()=>{
   if(clear.dataset.sure!=='1'){clear.dataset.sure='1';clear.textContent=tl('متأكد؟ اضغط مرة ثانية للحذف','Sure? Press again to delete','¿Seguro? Pulsa otra vez','确定吗？再按一次删除');return}
-  try{localStorage.removeItem(historyKey);localStorage.removeItem(targetKey)}catch{}
+  unsaved.clear();try{localStorage.removeItem(historyKey);localStorage.removeItem(oldTargets);localStorage.removeItem(targetKey())}catch{}
   dropWatch();budgetSign='';renderBudget();
  });
  clear.className='sc-clear';
@@ -2451,7 +2499,8 @@ async function boughtGames(ids){
  for(let i=0;i<ids.length;i+=50){
   const r=await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json='+encodeURIComponent(JSON.stringify({ids:ids.slice(i,i+50).map(appid=>({appid})),context:{language:'english',country_code:ownCountry().toUpperCase()},data_request:{include_assets:true}})),{credentials:'omit'});
   if(!r.ok)throw Error();
-  for(const x of (await r.json()).response?.store_items||[]){
+  const list=(await r.json()).response?.store_items;if(!Array.isArray(list))throw Error();
+  for(const x of list){
    const name=clean(x.name).slice(0,120),a=x.assets||{};if(x.success!==1||!name)continue;
    const url=f=>f&&a.asset_url_format?'https://shared.fastly.steamstatic.com/store_item_assets/'+String(a.asset_url_format).replace('${FILENAME}',()=>f):'';
    out.set(x.id,{id:x.id,name,type:x.type,parent:x.related_items?.parent_appid,cover:url(a.library_capsule_2x||a.library_capsule),header:url(a.header)});

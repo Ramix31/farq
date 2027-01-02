@@ -5,6 +5,8 @@ const FARQ=/*FARQ*/'',CODES=/*CODES*/[],PAID=/*PAID*/[],REGIONS=/*REGIONS*/[];
 const STORE='https://store.steampowered.com',KEY='farq-deck',HOUR=3600;
 const ar=/^ar/.test(window.LocalizationManager?.m_rgLocalesToUse?.[0]||''),t=(a,e)=>ar?a:e;
 
+// A request that never ends must not hold the prices or the free games list for good
+const net=url=>{let t;return Promise.race([(async()=>{const r=await api.fetchNoCors(url);if(!r.ok)throw Error(r.status);return r.json()})(),new Promise((_,no)=>{t=setTimeout(()=>no(Error('no answer')),15000)})]).finally(()=>clearTimeout(t))};
 let settings={on:true,target:'',source:'auto',second:'off',regions:['ua'],watch:true,family:true,free:false};
 try{Object.assign(settings,JSON.parse(localStorage.getItem(KEY)))}catch{}
 
@@ -14,9 +16,8 @@ async function rates(){
  const now=Math.floor(Date.now()/1000);
  if(saved&&now-saved.fetched<HOUR)return saved;
  const get=async backup=>{
-  const r=await api.fetchNoCors(backup?'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json':'https://open.er-api.com/v6/latest/USD');
-  if(!r.ok)throw Error(r.status);
-  const x=await r.json(),rates={};
+  const x=await net(backup?'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json':'https://open.er-api.com/v6/latest/USD');
+  const rates={};
   if(backup?x.usd?.usd!==1:x.result!=='success'||x.base_code!=='USD'||x.rates?.USD!==1)throw Error('bad rates');
   const stamp=backup?Date.parse(x.date+'T00:00:00Z')/1000:x.time_last_update_unix;
   if(!(stamp<=now+HOUR&&stamp>now-72*HOUR))throw Error('old rates');
@@ -57,7 +58,8 @@ const waiting=new Map(),pages=new Map();
 function send(method,params={},sessionId){
  return new Promise((ok,no)=>{
   if(ws?.readyState!==1)return no(Error('closed'));
-  const id=++count;waiting.set(id,m=>m.error?no(Error(m.error.message)):ok(m.result));
+  const id=++count,t=setTimeout(()=>{waiting.delete(id);no(Error('no answer'))},15000);
+  waiting.set(id,m=>{clearTimeout(t);m.error?no(Error(m.error.message)):ok(m.result)});
   ws.send(JSON.stringify({id,method,params,sessionId}));
  });
 }
@@ -72,12 +74,14 @@ async function attach({targetId,type,url}){
  }catch{pages.delete(targetId)}
 }
 async function inject(p,now){
- if(p.script)await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:p.script},p.session);
+ // A script Steam no longer has is gone already. Only without an answer it may still be there, and is removed by the next save
+ if(p.script)try{await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:p.script},p.session)}catch(e){if(e.message==='no answer')throw e}
+ p.script=null;
  p.script=active()?(await send('Page.addScriptToEvaluateOnNewDocument',{source:script(),runImmediately:now},p.session)).identifier:null;
 }
 // The library stays here in Steam's own page. The store page only hears about the games it asks for.
 let host=null;
-const getJson=async url=>{const r=await api.fetchNoCors(url);if(!r.ok)throw Error(r.status);return r.json()};
+const getJson=net;
 function library(){
  const wanted=!stopped&&active()&&(settings.family||settings.free);
  if(wanted)host??=createHost({getJson});else{host?.stop();host=null}
@@ -95,7 +99,7 @@ async function connect(){
  clearTimeout(retry);
  const again=()=>{if(!stopped){clearTimeout(retry);retry=setTimeout(connect,5000)}};
  try{
-  const {webSocketDebuggerUrl}=await(await api.fetchNoCors('http://localhost:8080/json/version')).json();
+  const {webSocketDebuggerUrl}=await net('http://localhost:8080/json/version');
   if(stopped)return;
   const w=ws=new WebSocket(webSocketDebuggerUrl);
   w.onopen=()=>send('Target.setDiscoverTargets',{discover:true}).catch(()=>{});

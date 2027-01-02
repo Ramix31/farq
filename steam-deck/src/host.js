@@ -54,7 +54,8 @@ export function createHost({getJson,client=window,now=()=>Math.floor(Date.now()/
    const batch=ids.slice(i,i+12);
    const results=await Promise.all(batch.map(collectDlc));
    if(scan!==current)return;
-   for(const [j,list] of results.entries()){
+   for(let j=0;j<results.length;j++){
+    const list=results[j];
     for(const [id,name] of list){
      if(Number.isSafeInteger(id)&&id>0&&!current.dlcs.has(id))current.dlcs.set(id,[batch[j],name]);
     }

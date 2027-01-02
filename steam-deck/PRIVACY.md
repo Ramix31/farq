@@ -4,7 +4,7 @@ Farq has no server, no account, no ads and no statistics. Nothing about you is s
 
 **Kept on the Deck**
 - Your settings, in Steam's own local storage.
-- The prices of game pages you visit (app ID, dates, price, currency), for up to 400 games, in the store page's local storage. Turn it off with "Last price".
+- The prices of game pages you visit (app ID, dates, price, currency, store country), for up to 400 games, in the store page's local storage. Turn it off with "Last price".
 - Your Steam Family's shared games and DLC, and the name of the family member who owns them. Steam already lists these. Farq keeps them in memory only and never sends them anywhere. Turn it off with "Steam Family games".
 
 **Requests**

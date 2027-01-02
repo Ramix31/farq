@@ -3,7 +3,7 @@
  "name": "__MSG_name__",
  "short_name": "Farq",
  "description": "__MSG_about__",
- "version": "1.5.0",
+ "version": "1.5.1",
  "default_locale": "en",
  "minimum_chrome_version": "114",
  "homepage_url": "https://github.com/Ramix31/farq",

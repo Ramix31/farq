@@ -1,10 +1,12 @@
 # Builds the Decky plugin: the browser version's farq.js inside one small loader
 import json,re,zipfile
 from pathlib import Path
-VERSION='1.0.0'
+VERSION='1.0.1'
 here=Path(__file__).resolve().parent
 root=here/'../../scc101' if (here/'../../scc101').is_dir() else here/'..'
-farq=(root/'extension/farq.js').read_text('utf-8')
+# In the work folder the newest extension is used, also before it is in the public repository
+local=here/'../../chrome-ext/farq/farq.js'
+farq=(local if local.is_file() else root/'extension/farq.js').read_text('utf-8')
 def once(a,b):
  global farq
  assert farq.count(a)==1,(farq.count(a),a[:80]);farq=farq.replace(a,b)

@@ -18,7 +18,7 @@ See Steam Store prices in your own currency in Gaming Mode. It is a [Decky Loade
 
 You need Decky Loader. Farq is not in Decky's own plugin store, so install it from the file:
 
-1. Download **Farq-Deck-1.0.0.zip** from the [Farq Deck 1.0.0 release](https://github.com/Ramix31/farq/releases/tag/deck-v1.0.0) to the Deck.
+1. Download **Farq-Deck-1.0.1.zip** from the [Farq Deck 1.0.1 release](https://github.com/Ramix31/farq/releases/tag/deck-v1.0.1) to the Deck.
 2. Open Decky, press the gear, and turn on **Developer mode** under **General**.
 3. Open **Developer**, choose **Install Plugin from ZIP File** and pick the file.
 4. Open Farq in Decky and choose your currency. You can turn Developer mode off again.
@@ -28,7 +28,7 @@ It does not update itself. To update, install the new ZIP the same way. To remov
 ## Good to know
 
 - Conversions are estimates. Steam charges its own price in your store currency.
-- Tested on one Steam Deck with Decky Loader 4.0.0.
+- 1.0.0 was tested on one Steam Deck with Decky Loader 4.0.0. 1.0.1 was tested on the Deck store pages in a PC browser.
 - A Steam update can change the store pages and break parts of it.
 
 ## Build
