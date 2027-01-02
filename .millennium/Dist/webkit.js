@@ -5,15 +5,17 @@ window.__steamCurrencyConverter=true;
 let backendLine=Promise.resolve();
 function inTurn(run){
  // The 20 s start when the call does, not while it waits in line
- let t,late;const limit=new Promise(done=>{late=done});
+ let t,late;const limit=new Promise((_,no)=>{late=()=>no(Error('no answer'))});
  const r=backendLine.then(()=>{t=setTimeout(late,20000);return run()});
- backendLine=Promise.race([r,limit]).catch(()=>{}).finally(()=>clearTimeout(t));
- return r;
+ // The caller gets a failure too, or its feature would wait for good
+ const done=Promise.race([r,limit]).finally(()=>clearTimeout(t));
+ backendLine=done.catch(()=>{});
+ return done;
 }
 const askBackend=(method,args)=>inTurn(()=>Millennium.callServerMethod('steam-currency-converter',method,args));
 const detach=e=>{if(e?.parentNode)e.parentNode.removeChild(e)};
 const key="scc-enabled",attr="data-scc";
-const allowed=()=>/^\/(?:$|(?:app|sub|bundle|cart|search|wishlist|category|genre|specials|sale|curator|publisher|developer|explore|charts|franchise|tags|dlc|news|recommended|games|free|popular|dlcforyou|greatondeck|hardware|personalcalendar|recommender|communityrecommendations|vr|demos|macos|linux|software|soundtracks|controller|remoteplay_hub|pccafe|adultonly|steamawards|curators|upcoming|bundlelist|steamaccount\/addfunds|digitalgiftcards)(?:\/|$))/i.test(location.pathname);
+const allowed=()=>/^\/(?:$|(?:app|sub|bundle|cart|search|wishlist|category|genre|specials|sale|curator|publisher|developer|explore|charts|franchise|tags|dlc|news|recommended|games|free|popular|dlcforyou|greatondeck|hardware|personalcalendar|recommender|communityrecommendations|vr|demos|macos|linux|software|soundtracks|controller|remoteplay_hub|pccafe|adultonly|steamawards|curators|upcoming|bundlelist|itemstore|steamdeck|steammachine|steamframe|account(?=\/?$)|account\/(?:history|subscriptions)|steamaccount\/addfunds|digitalgiftcards)(?:\/|$))/i.test(location.pathname);
 let fx=null,enabled=true,active=false,busy=false,failed=false,next=0,serial=0,timer,errors=0;
 try{enabled=localStorage.getItem(key)!=="off"}catch{}
 const style=document.createElement('style');
@@ -35,6 +37,9 @@ const sel={
 const button=document.createElement('button');
 button.type='button';button.id='scc-options';
 const marked=new Set(),pending=new Set();
+// A request Steam never answers must not hold a feature for good
+const fetch=(url,more)=>window.fetch(url,{signal:AbortSignal.timeout(20000),...more});
+const faults={};let cartLost=0;
 const valid=()=>fx && fx.fetched*1000<=Date.now()+60000 && Date.now()<fx.expires;
 
 const steamIds='USD GBP EUR CHF RUB PLN BRL JPY NOK IDR MYR PHP SGD THB VND KRW TRY UAH MXN CAD AUD NZD CNY INR CLP PEN COP ZAR HKD TWD SAR AED SEK ARS ILS BYN KZT KWD QAR CRC UYU BGN HRK CZK DKK HUF RON'.split(' ');
@@ -83,9 +88,14 @@ function kwdGrouped(raw,num,english){
  return /^\d{1,3}([.,])\d{3}(?:\1\d{3})+$/.test(num)||
   (/^\d{1,3},\d{3}$/.test(num)&&(raw.includes('٬')||english));
 }
+// "$.50" is 0.50
+const zero=t=>t.replace(/(^|\p{Sc}) ?(?=[.,]\d{1,2}(?!\d))/u,'$10');
+// Three digits after the sign a currency uses for its cents ("$1.005", "1,005€") can be read two ways, so they are not read
+const commaCents='EUR RUB PLN BRL NOK TRY UAH ARS SEK BYN DKK CZK HUF RON'.split(' '),wholeMoney='IDR VND CLP COP CRC UYU KZT'.split(' ');
+function unclear(num,code){return digits(code)===2&&!wholeMoney.includes(code)&&(commaCents.includes(code)?/^\d{1,3},\d{3}$/:/^\d{1,3}\.\d{3}$/).test(num)}
 function parsePrice(raw){
  if(raw.length>85||!/[0-9٠-٩]/.test(raw))return null;
- const t=normalize(raw).replace(/([.,])[-\u2013]{1,2}(?=\D*$)/,'$100');
+ const t=zero(normalize(raw)).replace(/([.,])[-\u2013]{1,2}(?=\D*$)/,'$100');
  const m=t.match(/^([^0-9]*)(\d(?:[\d., '’]*\d)?)([^0-9]*)$/);
  if(!m)return null;
  const left=token(m[1]),right=token(m[3]);
@@ -99,6 +109,7 @@ function parsePrice(raw){
  if(!code){ambiguous=true;for(const c of options)candidates.add(c);return null}
  if(!options.includes(code))return null;
  let num=m[2],decimals=code==='KWD'?3:2;
+ if(unclear(num,code))return null;
  let tail=num.match(/[.,](\d{1,3})$/);
  let fraction='';
  if(tail&&tail[1].length<=decimals&&!(code==='KWD'&&kwdGrouped(raw,num,/^en(?:glish)?$/i.test(rawLanguage)))){
@@ -253,7 +264,7 @@ const alertMode=setting('alerts',tl('تنبيه السعر في صفحة الل�
 const budgetMode=setting('budget',tl('تبويب ميزانيتك','Budget tab','Pestaña Gastos','预算标签'),{on:tl('إظهار','Show','Mostrar','显示'),off:tl('إخفاء','Hide','Ocultar','隐藏')},'on');
 const resetButton=item('button',tx('استعادة الإعدادات الافتراضية','Reset settings'),options);
 resetButton.type='button';resetButton.id='scc-reset';
-resetButton.onclick=()=>{familyToggle.checked=true;accToggle.checked=false;resetStores();resetDemo();resetWants();resetDeals();resetTagColors();try{localStorage.removeItem(boughtKey);localStorage.removeItem('farq-family-off');localStorage.removeItem('farq-accounts')}catch{}
+resetButton.onclick=()=>{familyToggle.checked=true;accToggle.checked=false;resetStores();resetDemo();resetWants();resetDeals();resetHelpers();resetWorth();resetCards();resetTagColors();try{localStorage.removeItem(boughtKey);localStorage.removeItem('farq-family-off');localStorage.removeItem('farq-accounts')}catch{}
  unsaved.clear();
  try{for(const k of [key,'scc-prefs-v1','scc-setup-v1','scc-cache-v1','scc-update-mode',spendKey,'scc-basket-v1','scc-fold-v1'])localStorage.removeItem(k)}catch{}
  wipeSpend();hideBudget();dropWatch();dropBasket();
@@ -286,7 +297,7 @@ const credit=item('a','');
 function creditFor(p){const cdn=p==='cdn';credit.textContent=cdn?'Rates by fawazahmed0/exchange-api':'Rates by ExchangeRate-API';credit.href=cdn?'https://github.com/fawazahmed0/exchange-api':'https://www.exchangerate-api.com/'}
 creditFor('');credit.target='_blank';credit.rel='noopener noreferrer';
 const updates=item('details','');
-const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.6.0',updates);
+const titleUpdates=item('summary',tx('التحديثات','Updates')+' · 1.7.0',updates);
 const policy=item('select','',updates);
 policy.setAttribute('aria-label',tx('طريقة التحديث','Update mode'));
 for(const [v,a,b] of [['notify','تنبيه فقط','Notify only'],['auto','تثبيت تلقائي','Automatic updates'],['manual','فحص يدوي فقط','Manual only']])policy.add(new Option(tx(a,b),v));
@@ -318,7 +329,8 @@ async function backendCall(name){
  return typeof r==='string'?JSON.parse(r.trim().startsWith('{')?r:atob(r)):r;
 }
 let openUpdates=()=>{updates.open=true};
-let storedMode='notify',modeSequence=0;
+let storedMode='notify',modeSequence=0,modeLost=false;
+const modeError=tx('تعذر قراءة أو حفظ طريقة التحديث','Could not read or save update mode');
 async function saveMode(next){
  const seq=++modeSequence;
  policy.disabled=true;
@@ -332,11 +344,11 @@ async function saveMode(next){
    if(legacy==='manual')return saveMode('manual');
   }
   try{localStorage.removeItem('scc-update-mode')}catch{}
-  storedMode=policy.value=result.mode;
+  storedMode=policy.value=result.mode;modeLost=false;if(report.textContent===modeError)report.textContent='';
   betaToggle.checked=result.beta===true;if(betaToggle.checked)betaLabel.hidden=false;
   if(next&&storedMode!=='manual')updater('CheckUpdates');
  }catch{
-  if(seq===modeSequence){policy.value=storedMode;report.textContent=tx('تعذر قراءة أو حفظ طريقة التحديث','Could not read or save update mode')}
+  if(seq===modeSequence){modeLost=true;policy.value=storedMode;report.textContent=modeError}
  }finally{if(seq===modeSequence)policy.disabled=false}
 }
 async function restartSteam(){
@@ -401,7 +413,7 @@ setInterval(scheduledCheck,21600000);
 const close=item('button',tx('إغلاق','Close'));close.type='button';
 function showPanel(on){
  if(!on&&setup&&!panel.hidden){dismissed=true;try{localStorage.setItem('scc-setup-v1','later')}catch{}}
- panel.hidden=!on;if(on){refreshCurrencyPanel();renderBudget()}else hideBudget();button.setAttribute('aria-expanded',String(on))}
+ panel.hidden=!on;if(on){refreshCurrencyPanel();renderBudget();if(modeLost&&!policy.disabled)saveMode()}else hideBudget();button.setAttribute('aria-expanded',String(on))}
 close.onclick=()=>showPanel(false);
 button.onclick=()=>showPanel(panel.hidden);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')showPanel(false)});
@@ -434,7 +446,8 @@ function status(){
  const wrong=!!actual&&actual!==source;
  suggest(needs&&enabled&&valid());
  const rateMissing=valid()&&(missing||!fx.rates[target]||(code&&code!==target&&!fx.rates[code]));
- const v=!enabled?'OFF':failed||rateMissing||wrong?'⚠':!valid()?'…':needs?'?':'✓';
+ const lost=enabled&&(cartLost>2||Object.values(faults).some(n=>n>2));
+ const v=!enabled?'OFF':failed||rateMissing||wrong||lost?'⚠':!valid()?'…':needs?'?':'✓';
  const set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
  set(button,target+' '+v+updateMark);
  set(toggle,enabled?tx('إيقاف العرض','Hide conversions'):tx('تفعيل العرض','Show conversions'));
@@ -445,8 +458,9 @@ function status(){
  if(valid()&&fx.provider==='cdn')t+=' · '+tx('مصدر احتياطي','Backup source');
  if(valid())t+=' · '+new Date(fx.stamp).toISOString().slice(0,10);
  if(enabled&&valid()&&wrong)t='\u26a0 '+source+' \u2260 '+actual+' \u00b7 '+tx('عملة المتجر غلط، اختر تلقائي','Wrong store currency, choose Auto');
+ if(lost)t='⚠ '+tl('فيه شي من فرق ما قدر يقرأ هذي الصفحة. يمكن Steam غيّرها. أعد تحميلها، وإذا ما ضبطت انتظر تحديث فرق.','Part of Farq could not read this page. Steam may have changed it. Reload it, and if that does not help, wait for a Farq update.','Una parte de Farq no pudo leer esta página. Puede que Steam la haya cambiado. Recárgala y, si sigue igual, espera una actualización de Farq.','Farq 的部分功能无法读取此页面，Steam 可能已更改页面。请重新加载；如仍无效，请等待 Farq 更新。');
  button.title=t;
- if(valid()&&code&&!wrong&&!failed&&!missing&&enabled&&code!==target&&fx.rates[code]&&fx.rates[target])set(description,(fx.provider==='cdn'?tx('مصدر احتياطي','Backup source')+' · ':'')+new Date(fx.stamp).toISOString().slice(0,10));
+ if(valid()&&code&&!wrong&&!lost&&!failed&&!missing&&enabled&&code!==target&&fx.rates[code]&&fx.rates[target])set(description,(fx.provider==='cdn'?tx('مصدر احتياطي','Backup source')+' · ':'')+new Date(fx.stamp).toISOString().slice(0,10));
  else set(description,t);
  refreshCurrencyPanel();
 }
@@ -503,7 +517,7 @@ function unmark(e){
  });
 }
 // Replacing keeps Steam's text in the page and only hides it. Pages where money is paid always keep Steam's own price.
-const replacing=()=>pos.value==='replace'&&badgeMode.value==='convert'&&!/^\/(?:cart|steamaccount|digitalgiftcards)(?:\/|$)/i.test(location.pathname);
+const replacing=()=>pos.value==='replace'&&badgeMode.value==='convert'&&!/^\/(?:cart|account|itemstore|steamaccount|digitalgiftcards)(?:\/|$)/i.test(location.pathname);
 const drawn=(e,side)=>{const c=getComputedStyle(e,side);return c.content!=='none'&&c.position==='absolute'&&parseFloat(c.height)<=3&&parseFloat(c.width)>10};
 const cut=e=>!!e.closest('.discount_original_price,.original_price,del,s,strike')||getComputedStyle(e).textDecorationLine.includes('line-through')||drawn(e,'::before')||drawn(e,'::after');
 function replace(e){
@@ -516,7 +530,7 @@ function replace(e){
  later(()=>{e.style.setProperty('--scc-size',size);e.dataset.sccOnly=side;if(struck)e.dataset.sccCut=''});
  return true;
 }
-const ours='#scc-options,#scc-panel,#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket,#scc-limit,#scc-alert,#scc-share,#scc-preview,#scc-gap,#farq-bought,#farq-acc-card,.farq-acc-tag,.farq-store-card,.farq-store-tag,.farq-demo,.farq-wants,#farq-deals,#farq-deals-open';
+const ours='#scc-options,#scc-panel,#scc-region,#scc-cart,#scc-wish,#scc-history,#scc-basket,#scc-limit,#scc-alert,#scc-share,#scc-preview,#scc-gap,#farq-bought,#farq-acc-card,.farq-acc-tag,.farq-store-card,.farq-store-tag,.farq-demo,.farq-wants,#farq-deals,#farq-deals-open,#farq-cards';
 function eligible(e){
  if(e.closest(ours))return false;
  if(e.closest(sel.skip))return false;
@@ -675,10 +689,9 @@ async function refresh(){
  }finally{clearTimeout(timeout);if(id===serial){busy=false;status();if(valid())sync()}}
 }
 // Each feature runs on its own. After three unexpected errors it stays off until the page reloads.
-const faults={};
 function guard(name,run,undo){
  if(faults[name]>=3)return;
- const fail=()=>{faults[name]=(faults[name]||0)+1;undo()};
+ const fail=()=>{faults[name]=(faults[name]||0)+1;undo();if(faults[name]===3)status()};
  try{Promise.resolve(run()).catch(fail)}catch{fail()}
 }
 const safeTheme=()=>guard('theme',theme,()=>{themeSheet.textContent='';tint.disabled=false});
@@ -833,9 +846,13 @@ window.addEventListener('blur',stopPreview);
 function walletGap(){
  if(!active||!enabled||setup||!/^\/cart\/?$/.test(location.pathname)||document.hidden)return false;
  const wallet=document.querySelector(walletBox);
- if(!wallet)return false;
- const balance=parsePrice(clean(wallet.textContent));
- if(!balance)return false;
+ const balance=wallet&&parsePrice(clean(wallet.textContent));
+ if(!balance){
+  const data=cartData||readCart(window.SSR),price=data?.text&&parsePrice(data.text);
+  if(data?.items.length&&price&&Math.round(price.n*100)===data.cents)rememberShortfall(price.n,price.code,true);
+  else if(data?.items?.length===0)rememberShortfall(0,'');
+  return false;
+ }
  const data=cartData||readCart(window.SSR);
  if(!data?.items.length||!data.cents)return false;
  const total=parsePrice(data.text);
@@ -846,7 +863,7 @@ function walletGap(){
  const short=(Math.round(total.n*unit)-Math.round(balance.n*unit))/unit;
  let label=short>0?tx('ينقص محفظتك ','Wallet short by ')+iso(withUnit(grouped(short,digits(total.code)),total.code)):tx('رصيد محفظتك يكفي للعربة','Wallet covers this cart');
  if(short>0&&target!==total.code&&valid()&&fx.rates[target]&&fx.rates[total.code])label+=' ≈ '+iso(money(short*fx.rates[target]/fx.rates[total.code],target));
- if(gap.textContent!==label)gap.textContent=label;
+ rememberShortfall(short,total.code);if(gap.textContent!==label)gap.textContent=label;
  let row=el.parentElement;
  while(row.parentElement&&row!==document.body&&row.offsetWidth<200)row=row.parentElement;
  if(row===document.body)row=el;
@@ -894,7 +911,7 @@ function sync(){
    if(show&&enabled&&!setup){try{fx=validate(JSON.parse(localStorage.getItem('scc-cache-v1')))}catch{}if(fx)rescan()}
  }
  if(show&&!(button.isConnected&&panel.isConnected))document.body.append(button,panel); // a page redraw can drop them
- safeTheme();syncTrial();badges(()=>{guard('family',familySync,clearFamily);guard('accounts',accSync,clearAcc);guard('stores',storeSync,clearStores);guard('demo',demoSync,clearDemo);guard('wants',wantsSync,clearWants);guard('deals',dealsSync,clearDeals);});
+ safeTheme();syncTrial();badges(()=>{guard('family',familySync,clearFamily);guard('accounts',accSync,clearAcc);guard('stores',storeSync,clearStores);guard('demo',demoSync,clearDemo);guard('wants',wantsSync,clearWants);guard('deals',dealsSync,clearDeals);guard('helpers',helpersSync,clearHelpers);guard('bundle',bundleSync,clearBundle);guard('worth',worthSync,()=>{});guard('cards',cardsSync,clearCards);});
  guard('history',watchGame,dropWatch);
  guard('basket',basket,dropBasket);
  guard('limit',cartLimit,()=>detach(limitBox));
@@ -1188,16 +1205,20 @@ function compareRegions(){const own=ownCountry();return region.value==='off'?[]:
 const goodStock=v=>(v.cents===null||Number.isSafeInteger(v.cents)&&v.cents>0&&Number.isFinite(v.full)&&Number.isFinite(v.off))&&typeof v.name==='string'&&typeof v.cover==='string'&&Array.isArray(v.apps)&&v.apps.every(Number.isSafeInteger)&&(v.pack===undefined||Number.isSafeInteger(v.pack));
 const stock=new Map(savedList('scc-stock',/^[a-z]{2}\|[asb]\d+$/,goodStock));
 const curList=new Map(savedList('scc-currency',/^[a-z]{2}$/,v=>codes.includes(v.code),21600000)),storeCurrency=new Map([...curList].map(([cc,v])=>[cc,Promise.resolve(v.code)]));
+// The price on the game's own page. Steam's best_purchase_option can be a bundle that costs less
+// and a hub page (Call of Duty) that only sells other games has none
+const gameOption=x=>x.is_free||!x.best_purchase_option?null:x.purchase_options?x.purchase_options.find(o=>o.packageid):x.best_purchase_option;
 async function storeItems(cc,keys,art=false){
  const need=[...new Set(keys)].filter(k=>{const r=stock.get(cc+'|'+k);return !r||Date.now()>r.until||art&&!r.art});
  const parts=[];for(let i=0;i<need.length;i+=50)parts.push(need.slice(i,i+50));
  const load=async part=>{
   const ids=part.map(k=>({[{a:'appid',s:'packageid',b:'bundleid'}[k[0]]]:Number(k.slice(1))}));
-  const r=await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json='+encodeURIComponent(JSON.stringify({ids,context:{language:'english',country_code:cc.toUpperCase()},data_request:art?{include_assets:true}:{}})),{credentials:'omit'});
+  const r=await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json='+encodeURIComponent(JSON.stringify({ids,context:{language:'english',country_code:cc.toUpperCase()},data_request:{include_all_purchase_options:true,...art&&{include_assets:true}}})),{credentials:'omit'});
   if(!r.ok)throw Error();
-  const found=new Map(((await r.json()).response?.store_items||[]).map(x=>['asb'[x.item_type]+x.id,x]));
+  const list=(await r.json()).response?.store_items;if(!Array.isArray(list))throw Error(); // no data is a failure, not "nothing for sale"
+  const found=new Map(list.map(x=>['asb'[x.item_type]+x.id,x]));
   for(const k of part){
-   const x=found.get(k),p=x?.success===1&&!x.unvailable_for_country_restriction?x.best_purchase_option:null,cents=Number(p?.final_price_in_cents);
+   const x=found.get(k),p=x?.success===1&&!x.unvailable_for_country_restriction?(k[0]==='a'?gameOption(x):x.best_purchase_option):null,cents=Number(p?.final_price_in_cents);
    stock.set(cc+'|'+k,{until:Date.now()+(x?600000:60000),art,apps:x?.included_appids||[],pack:p?.packageid,name:String(x?.name||'').slice(0,120),cover:x?.assets?.small_capsule&&x.assets.asset_url_format?'https://shared.fastly.steamstatic.com/store_item_assets/'+String(x.assets.asset_url_format).replace('${FILENAME}',()=>x.assets.small_capsule):'',cents:Number.isSafeInteger(cents)&&cents>0?cents:null,full:Number(p?.original_price_in_cents)||cents,off:Number(p?.discount_pct)||0});
   }
  };
@@ -1209,7 +1230,7 @@ async function storeItems(cc,keys,art=false){
  return k=>stock.get(cc+'|'+k);
 }
 function currencyOf(cc){
- if(!storeCurrency.has(cc))storeCurrency.set(cc,fetch('/api/appdetails?appids=220,620,1245620&filters=price_overview&cc='+cc,{credentials:'omit'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(j=>{const c=Object.values(j).map(d=>d?.data?.price_overview?.currency).find(Boolean);if(!c)throw Error();curList.set(cc,{code:c,until:Date.now()+21600000});keepList('scc-currency',[...curList]);return c}).catch(e=>{storeCurrency.delete(cc);throw e}));
+ if(!storeCurrency.has(cc))storeCurrency.set(cc,fetch('/api/appdetails?appids=220,620,1245620&filters=price_overview&cc='+cc,{credentials:'omit',signal:AbortSignal.timeout(15000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(j=>{const c=Object.values(j).map(d=>d?.data?.price_overview?.currency).find(Boolean);if(!c)throw Error();curList.set(cc,{code:c,until:Date.now()+21600000});keepList('scc-currency',[...curList]);return c}).catch(e=>{storeCurrency.delete(cc);throw e}));
  return storeCurrency.get(cc);
 }
 function both(cents,c){return iso(money(cents/100,c))+(c===target||!fx.rates[c]?'':' ≈ '+iso(money(cents/100*fx.rates[target]/fx.rates[c],target)))}
@@ -1221,8 +1242,9 @@ function readCart(data){
  return {items:(q.line_items||[]).map(id).filter(Boolean),own:(q.line_items||[]).filter(x=>!x.flags?.is_gift).map(id).filter(Boolean),text:clean(q.subtotal?.formatted_amount),cents:Number(q.subtotal?.amount_in_cents)||0};
 }
 async function fetchCart(){
- const r=await fetch('/cart/',{cache:'no-store'});if(!r.ok)throw Error();
- return readCart(JSON.parse(new DOMParser().parseFromString(await r.text(),'text/html').getElementById('valve-ssr-data').textContent));
+ let html;
+ try{const r=await fetch('/cart/',{cache:'no-store'});if(!r.ok)throw Error();html=await r.text()}catch{throw Object.assign(Error(),{away:true})}
+ return readCart(JSON.parse(new DOMParser().parseFromString(html,'text/html').getElementById('valve-ssr-data').textContent));
 }
 function findTotal(text){
  if(!text)return null;
@@ -1235,9 +1257,11 @@ function findTotal(text){
  }
  return hit;
 }
+// After three tries the panel says so, instead of the cart tools only being gone
+function cartSeen(fine){const was=cartLost>2;cartLost=fine?0:cartLost+1;if(was!==cartLost>2)status()}
 async function cartCompare(){
  const list=compareRegions();
- if(!/^\/cart\/?$/.test(location.pathname)||!enabled||setup||!valid()||!fx.rates[target]||(!list.length&&!document.querySelector(walletBox)&&!limitNow())){detach(cartBox);cartBox=null;cartKey='';return}
+ if(!/^\/cart\/?$/.test(location.pathname)||!enabled||setup||!valid()||!fx.rates[target]||(!list.length&&!document.querySelector(walletBox)&&!limitNow())){detach(cartBox);cartBox=null;cartKey='';cartSeen(true);return}
  if(cartBusy||window.SSR&&!window.SSR.hydrated)return;
  cartBusy=true;
  try{
@@ -1247,10 +1271,10 @@ async function cartCompare(){
    cartNext=Date.now()+Math.min(10000*2**cartMiss++,600000);
    try{cartData=readCart(window.SSR)}catch{}
    if(!cartData)cartData=await fetchCart();
-   if(!cartData)return;
+   if(!cartData){cartSeen(!steamId());return}
   }
   if(!cartData.items.length){
-   detach(cartBox);cartBox=null;cartKey='';
+   cartSeen(true);detach(cartBox);cartBox=null;cartKey='';
    if(document.hidden||Date.now()<emptyCartNext)return;
    // Some pages leave SSR untouched. Only retry if a cart item has appeared.
    if(!document.querySelector('a[href*="/app/"],a[href*="/sub/"],a[href*="/bundle/"]'))return;
@@ -1264,8 +1288,9 @@ async function cartCompare(){
   if(cartData.items.length&&(!cartTotal||clean(cartTotal.textContent)!==cartData.text)){
    detach(cartBox);cartBox=null;cartKey='';
    if(Date.now()<cartNext||document.hidden)return;
-   cartNext=Date.now()+Math.min(4000*2**cartMiss++,600000);cartData=await fetchCart()||cartData;return;
+   cartNext=Date.now()+Math.min(4000*2**cartMiss++,600000);cartData=await fetchCart()||cartData;cartSeen(false);return;
   }
+  cartSeen(true);
   if(!list.length)return;
   cartMiss=0;
   const own=ownCountry();if(!own)return;
@@ -1278,11 +1303,15 @@ async function cartCompare(){
    detach(cartBox);cartBox=box;cartKey=k;
   }
   if(!cartTotal?.isConnected)return;
-  let spot=cartTotal.parentElement;while(spot!==document.body&&spot.offsetWidth<200)spot=spot.parentElement;
-  const wide=spot.offsetWidth*1.35;
-  for(let i=0;i<5;i++){const p=spot.parentElement;if(!p||p===document.body||p.offsetWidth>wide||p.querySelector(sel.cartItem))break;spot=p}
-  spot.after(cartBox);
- }catch{cartNext=Date.now()+Math.min(15000*2**cartMiss++,600000)}finally{cartBusy=false}
+  cartSpot().after(cartBox);
+ }catch(e){cartNext=Date.now()+Math.min(15000*2**cartMiss++,600000);if(!e?.away)cartSeen(!steamId())}finally{cartBusy=false}
+}
+// Below the whole box that holds the total. Farq's own pictures in it are not cart items
+function cartSpot(){
+ let spot=cartTotal.parentElement;while(spot!==document.body&&spot.offsetWidth<200)spot=spot.parentElement;
+ const wide=spot.offsetWidth*1.35;
+ for(let i=0;i<5;i++){const p=spot.parentElement;if(!p||p===document.body||p.offsetWidth>wide||[...p.querySelectorAll(sel.cartItem)].some(e=>!e.closest('#scc-cart,#farq-cards')))break;spot=p}
+ return spot;
 }
 async function cartBuild(cart,own,list){
  const [mine,ownCur]=await Promise.all([storeItems(own,cart.items),currencyOf(own)]);
@@ -1351,7 +1380,8 @@ async function wishlistBudget(){
   if(Date.now()>=wishNext&&(!wishIds||!document.hidden)){
    wishNext=Date.now()+60000;
    const r=await fetch('/dynamicstore/userdata/?t='+Date.now());if(!r.ok)throw Error();
-   wishIds=((await r.json()).rgWishlist||[]).map(n=>'a'+n);
+   const list=(await r.json()).rgWishlist;if(!Array.isArray(list))throw Error();
+   wishIds=list.map(n=>'a'+n);
   }
   if(!wishIds)return;
   const own=ownCountry();if(!own)return;
@@ -1363,7 +1393,8 @@ async function wishlistBudget(){
    const [get,cur]=await Promise.all([storeItems(own,wishIds,true),currencyOf(own)]);
    if(!fx.rates[cur])return;
    const priced=wishIds.map(get).filter(p=>p.cents),sale=priced.filter(p=>p.off>0);
-   const sum=(a,f)=>a.reduce((n,p)=>n+p[f],0);
+   // Games sold only together share one price
+   const sum=(a,f)=>[...new Map(a.map((p,i)=>[p.pack||i,p[f]])).values()].reduce((n,c)=>n+c,0);
    const box=document.createElement('div');box.id='scc-wish';box.dir=ar?'rtl':'ltr';
    const top=item('div','',box),grid=item('div','',top);top.className='scc-w-top';grid.className='scc-w-grid';
    const some=n=>tl(' ('+n+')',n===1?', 1 game':', '+n+' games',n===1?', 1 juego':', '+n+' juegos','，'+n+' 款');
@@ -1517,7 +1548,11 @@ function ago(d){
 }
 const days=n=>lang==='ar'?(n===1?'يوم واحد':n===2?'يومين':n<11?n+' أيام':n+' يوم'):lang==='zh'?n+' 天':n+(lang==='es'?(n===1?' día':' días'):n===1?' day':' days');
 function amountOf(text){
- let s=normalize(text).replace(/ /g,'');
+ let s=zero(normalize(text)).replace(/[.,]$/,'');
+ if(/\d [\d.,]/.test(s)&&!/^\d{1,3}(?: \d{3})+(?:[.,]\d+)?$/.test(s)||/^[1-9]/.test(s)&&unclear(s,target))return 0;
+ s=s.replace(/ /g,'');
+ // 1,,2 and 1,234,56 are typing mistakes, 0,500 and 1234,567 can be read two ways. India writes 1,23,456
+ if(/^[\d.,]+$/.test(s)&&!/^(?:\d+(?:\.\d*|,\d{0,2})?|[1-9]\d{0,2}(?:,\d{2,3})*,\d{3}(?:\.\d*)?|\d{1,3}(?:\.\d{3})+(?:,\d{0,2})?)$/.test(s))return 0;
  // 250.000 is 250 thousand, unless the currency really has three decimals
  if(digits(target)!==3&&/^[1-9]\d{0,2}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
  const n=Number((/\.\d{3},\d{1,2}$/.test(s)?s.replace(/\./g,''):s).replace(/,(?=\d{1,2}$)/,'.').replace(/,/g,''));
@@ -1558,28 +1593,45 @@ function saleHint(discounted){
 }
 
 // Prices the user has seen: {app:[[firstDay,lastDay,cents,currency],...]}
-const historyKey='scc-history-v1',targetKey='scc-targets-v1';
-const goodRun=r=>Array.isArray(r)&&r.length===4&&r.slice(0,3).every(Number.isSafeInteger)&&r[2]>0&&codes.includes(r[3]);
+const historyKey='scc-history-v1',oldTargets='scc-targets-v1';
+// Each account has its own targets
+const targetKey=()=>{const id=steamId();return oldTargets+'-'+(id||'out')};
+const goodRun=r=>Array.isArray(r)&&(r.length===4||r.length===5&&/^[a-z]{2}$/.test(r[4]))&&r.slice(0,3).every(Number.isSafeInteger)&&r[2]>0&&codes.includes(r[3]);
 const runsOf=(all,app)=>Array.isArray(all[app])?all[app].filter(goodRun):[];
-function remember(app,cents,cur){
- const all=read(historyKey),runs=runsOf(all,app),now=today(),last=runs[runs.length-1];
- if(last&&last[2]===cents&&last[3]===cur){if(last[1]>=now)return runs;last[1]=now}
- else runs.push([now,now,cents,cur]);
- all[app]=runs.slice(-12);
+// Steam has one price list for each currency, only dollars differ between countries. What was saved before 1.7 has no country
+const sameShop=(r,cur,cc)=>r[3]===cur&&(cur!=='USD'||r[4]===cc);
+function remember(app,cents,cur,cc){
+ const all=read(historyKey),runs=runsOf(all,app),now=today(),last=runs.findLast(r=>sameShop(r,cur,cc));
+ if(last&&last[2]===cents){if(last[1]>=now&&last[4])return runs;last[1]=now;last[4]=cc}
+ else runs.push([now,now,cents,cur,cc]);
+ const mine=runs.filter(r=>sameShop(r,cur,cc)).slice(0,-12);all[app]=runs.filter(r=>!mine.includes(r));
  const ids=Object.keys(all);
  if(ids.length>400){
-  const age=id=>{const r=runsOf(all,id);return r.length?r[r.length-1][1]:0};
+  const age=id=>Math.max(0,...runsOf(all,id).map(r=>r[1]));
   for(const id of ids.filter(id=>id!==app).sort((a,b)=>age(a)-age(b)).slice(0,ids.length-400))delete all[id];
  }
  write(historyKey,all);return all[app];
 }
 const goodTarget=t=>t&&Number.isFinite(t.n)&&t.n>0&&codes.includes(t.code);
-function targets(){const all=read(targetKey);for(const id of Object.keys(all))if(!/^\d+$/.test(id)||!goodTarget(all[id]))delete all[id];return all}
+// Before 1.7 all accounts shared one list. It moves once, to the first account that opens the store, without the prices read for who knows which
+function moveTargets(key){
+ try{
+  if(!steamId()||localStorage.getItem(oldTargets)===null)return;
+  // Moved already, or a full storage refused the move and took the list later
+  if(localStorage.getItem(key)!==null)return localStorage.removeItem(oldTargets);
+  if(unsaved.has(key))return;
+ }catch{return}
+ const all=read(oldTargets);
+ for(const id of Object.keys(all))if(goodTarget(all[id])){const {n,code,name,seen,seenCur}=all[id];all[id]={n,code,name,...seen&&{seen,seenCur}}}
+ if(write(key,all))try{localStorage.removeItem(oldTargets)}catch{}
+}
+function targets(){const key=targetKey();moveTargets(key);const all=read(key);for(const id of Object.keys(all))if(!/^\d+$/.test(id)||!goodTarget(all[id]))delete all[id];return all}
 const reached=(t,cents,cur)=>{const k=rateOf(cur,t.code),d=Math.max(2,digits(t.code));return !!k&&cents>0&&Number(roundFixed(cents/100*k,d))<=Number(roundFixed(t.n,d))};
 // Records the latest price. An alert comes back only after Steam's price has changed, not when the exchange rate moves.
-function settle(t,cents,cur){
- t.cents=cents;t.cur=cur;t.at=Date.now();
- if(t.seen&&(t.seenCur!==cur||cents!==t.seen)){t.seen=0;t.seenCur=''}
+// shortcut: one "seen" per game. Two regions that both reach a target can show it once more after a switch, keep one per region if reported
+function settle(t,cents,cur,cc){
+ t.cents=cents;t.cur=cur;t.cc=cc;t.at=Date.now();
+ if(t.seen&&(!t.seenCc||t.seenCc===cc)&&(t.seenCur!==cur||cents!==t.seen)){t.seen=0;t.seenCur=''}
 }
 function setTarget(app,n,name,p,cur){
  const all=targets();
@@ -1587,15 +1639,15 @@ function setTarget(app,n,name,p,cur){
  else if(!all[app]&&Object.keys(all).length>=50)return false;
  else{
   const t=all[app]={n,code:target,name:String(name||'').slice(0,120)};
-  if(p){settle(t,p.cents,cur);if(reached(t,p.cents,cur)){t.seen=p.cents;t.seenCur=cur}}
+  if(p){const cc=ownCountry();settle(t,p.cents,cur,cc);if(reached(t,p.cents,cur)){t.seen=p.cents;t.seenCur=cur;t.seenCc=cc}}
  }
- const saved=write(targetKey,all);alertKey='';watchKey='';renderBudget();return saved||null;
+ const saved=write(targetKey(),all);alertKey='';watchKey='';renderBudget();return saved||null;
 }
 let targetNext=0,targetBusy=false;
 async function checkTargets(){
  if(!usable()||alertMode.value==='off'||document.hidden||targetBusy||Date.now()<targetNext)return;
  targetNext=Date.now()+60000;
- const own=ownCountry(),due=Object.entries(targets()).filter(([,t])=>!(t.at>Date.now()-1800000&&t.at<=Date.now())).map(([id])=>id);
+ const own=ownCountry(),due=Object.entries(targets()).filter(([,t])=>t.cc!==own||!(t.at>Date.now()-1800000&&t.at<=Date.now())).map(([id])=>id);
  if(!own||!due.length)return;
  targetBusy=true;
  try{
@@ -1603,15 +1655,17 @@ async function checkTargets(){
   const all=targets();
   for(const id of due){
    const p=get('a'+id),t=all[id];if(!t)continue;
-   if(p?.cents&&p.pack)settle(t,p.cents,cur);else{t.at=Date.now();t.cents=0}
+   if(p?.cents&&p.pack)settle(t,p.cents,cur,own);else{t.at=Date.now();t.cc=own;t.cents=0}
   }
-  write(targetKey,all);renderBudget();showAlerts();
+  write(targetKey(),all);renderBudget();showAlerts();
  }catch{targetNext=Date.now()+300000}finally{targetBusy=false}
 }
+const elsewhere=(cc,own)=>!!(cc&&own&&cc!==own);
 const alertBox=document.createElement('div');alertBox.id='scc-alert';alertBox.dir=ar?'rtl':'ltr';alertBox.setAttribute('role','status');
 let alertKey='';
 function showAlerts(){
- const hits=Object.entries(usable()&&alertMode.value!=='off'?targets():{}).filter(([,t])=>t.cents&&!t.seen&&reached(t,t.cents,t.cur));
+ // A price read for an account in another country is not this one's
+ const own=ownCountry(),hits=Object.entries(usable()&&alertMode.value!=='off'?targets():{}).filter(([,t])=>own&&t.cents&&t.cc===own&&!(t.seen&&!elsewhere(t.seenCc,own))&&reached(t,t.cents,t.cur));
  const key=hits.map(([id,t])=>id+':'+t.cents+':'+t.n).join()+'|'+decimals.value;
  if(!hits.length){alertKey='';if(alertBox.isConnected)detach(alertBox);return}
  if(key===alertKey&&alertBox.isConnected)return;
@@ -1619,7 +1673,7 @@ function showAlerts(){
  const head=item('div','',alertBox);head.className='sc-row';
  item('b',tl('وصلت للسعر اللي تبيه','Price target reached','Precio deseado alcanzado','已到目标价'),head);
  const x=item('button','×',head);x.type='button';x.setAttribute('aria-label',tx('إغلاق','Close'));
- x.onclick=()=>{const now=targets();for(const [id,t] of hits)if(now[id]){now[id].seen=t.cents;now[id].seenCur=t.cur}write(targetKey,now);showAlerts()};
+ x.onclick=()=>{const now=targets();for(const [id,t] of hits)if(now[id]){now[id].seen=t.cents;now[id].seenCur=t.cur;now[id].seenCc=t.cc}write(targetKey(),now);showAlerts()};
  for(const [id,t] of hits.slice(0,3)){
   const row=item('div','',alertBox);row.className='sc-row';
   const a=item('a',t.name||'App '+id,row);a.dir='auto';a.href='/app/'+id+'/';
@@ -1704,10 +1758,10 @@ async function watchGame(){
   if(!p?.cents||!p.pack||!rateOf(cur,target)){dropWatch();watchNext=Date.now()+60000;return}
   const name=clean(document.getElementById('appHubAppName')?.textContent)||p.name;
   if(off){dropWatch();watchBox=document.createElement('div');watchKey=key;watchParts=[null,null,copyButton(watchBox,name,app,p,cur)];joinGame(anchor);return}
-  const runs=remember(app,p.cents,cur).filter(r=>r[3]===cur),now=runs[runs.length-1],before=runs[runs.length-2];
+  const runs=remember(app,p.cents,cur,own).filter(r=>sameShop(r,cur,own)),now=runs[runs.length-1],before=runs[runs.length-2];
   const conv=c=>shown(c/100*rateOf(cur,target));
   const all=targets(),t=all[app];
-  if(t){settle(t,p.cents,cur);t.name=String(name).slice(0,120);write(targetKey,all)}
+  if(t){settle(t,p.cents,cur,own);t.name=String(name).slice(0,120);write(targetKey(),all)}
   const box=document.createElement('div');box.id='scc-history';box.dir=ar?'rtl':'ltr';
   const top=item('div','',box),grid=item('div','',top);top.className='scc-w-top';grid.className='scc-w-grid';
   gameCell(tx('سعرك','Your price'),conv(p.cents),grid,iso(money(p.cents/100,cur)));
@@ -1836,15 +1890,16 @@ const spendKey='scc-spend-v1',spendCache='scc-spend-cache';
 const spendPref=()=>{const p=read(spendKey)[steamId()];return p&&typeof p==='object'?p:{}};
 function setSpend(change){const id=steamId();if(!id)return;const all=read(spendKey);all[id]={...spendPref(),...change};write(spendKey,all)}
 function historyPrice(raw,prefer){
- const m=normalize(raw).match(/^([^0-9]*)(\d(?:[\d., '’]*\d)?)(?:[.,][-\u2013]{1,2})?([^0-9]*)$/);
+ const m=zero(normalize(raw)).match(/^([^0-9]*)(\d(?:[\d., '’]*\d)?)(?:[.,][-\u2013]{1,2})?([^0-9]*)$/);
  if(!m)return null;
  const sets=[token(m[1]),token(m[3])].filter(Boolean).map(t=>marks.get(t));
  if(!sets.length||sets.some(s=>!s))return null;
  const fit=[...sets[0]].filter(c=>sets.every(s=>s.has(c))),code=fit.length===1?fit[0]:fit.includes(prefer)?prefer:'';
  if(!code)return null;
- let num=m[2],cents='0';const tail=num.match(/[.,](\d{1,3})$/);
+ let num=m[2],cents='0';if(unclear(num,code))return null;const tail=num.match(/[.,](\d{1,3})$/);
  if(tail&&tail[1].length<=(code==='KWD'?3:2)&&!(code==='KWD'&&kwdGrouped(raw,num,true))){cents=tail[1];num=num.slice(0,-tail[0].length)}
- if(!/^(?:\d+|\d{1,3}(?:[., '’]\d{2,3})*)$/.test(num))return null;
+ // India writes 1,23,456
+ if(!(code==='INR'?/^(?:\d+|\d{1,3}(?:[., '’]\d{2,3})*[., '’]\d{3})$/:/^(?:\d+|\d{1,3}(?:[., '’]\d{3})*)$/).test(num))return null;
  const n=Number(num.replace(/\D/g,'')+'.'+cents);
  return Number.isFinite(n)?{n,code}:null;
 }
@@ -2014,7 +2069,7 @@ function drawBudget(){
  for(const app of ids){
   const t=list[app],row=item('div','',ts),name=t.name||'App '+app;row.className='sc-row';
   const a=item('a',name,row);a.dir='auto';a.href='/app/'+app+'/';
-  const v=item('span','',row),hit=t.cents&&reached(t,t.cents,t.cur);
+  const v=item('span','',row),hit=t.cents&&t.cc&&t.cc===ownCountry()&&reached(t,t.cents,t.cur);
   item('span',hit?tl('وصلت','Reached','Alcanzado','已到')+' '+iso(money(t.cents/100*rateOf(t.cur,t.code),t.code)):iso(money(t.n,t.code)),v).className=hit?'sc-good':'';
   link('×',v,()=>{setTarget(app,0);dropWatch()}).setAttribute('aria-label',tl('حذف','Remove','Quitar','移除')+' '+name);
  }
@@ -2027,7 +2082,7 @@ function drawBudget(){
  const clear=link(tl('حذف سجل الأسعار والأسعار المستهدفة','Delete price history and targets','Borrar historial de precios y objetivos','删除价格记录和目标'),ts,()=>{
   if(clear.dataset.sure!=='1'){clear.dataset.sure='1';clear.textContent=tl('متأكد؟ اضغط مرة ثانية للحذف','Sure? Press again to delete','¿Seguro? Pulsa otra vez','确定吗？再按一次删除');return}
   unsaved.clear();
-  try{localStorage.removeItem(historyKey);localStorage.removeItem(targetKey)}catch{}
+  try{localStorage.removeItem(historyKey);localStorage.removeItem(oldTargets);localStorage.removeItem(targetKey())}catch{}
   dropWatch();budgetSign='';renderBudget();
  });
  clear.className='sc-clear';
@@ -2097,6 +2152,7 @@ function mountCurrencyPanel(){
   pages.forEach((page,n)=>{page.hidden=i!==n;links[n].setAttribute('aria-pressed',String(i===n))});
   if(i>1)pages[i].open=true;
   if(i===2)groups.forEach(draw=>draw());
+  if(i===3&&modeLost&&!policy.disabled)saveMode();
   hideBudget();if(i===1)renderBudget();
   panel.scrollTop=0;
  }
@@ -2105,7 +2161,7 @@ function mountCurrencyPanel(){
  titleUpdates.hidden=true;
  item('p',titleUpdates.textContent,updates);updates.prepend(updates.lastElementChild);
  options.prepend(modeLabel);
- const row=el=>el.closest('label'),tools='#farq-demo-toggle,#farq-deals-toggle',switches=()=>[...options.querySelectorAll('label input[type=checkbox]')].filter(x=>!x.matches(tools));
+ const row=el=>el.closest('label'),tools='#farq-demo-toggle,#farq-deals-toggle,#farq-worth-toggle',switches=()=>[...options.querySelectorAll('label input[type=checkbox]')].filter(x=>!x.matches(tools));
  const groups=[
   ['price',tl('شكل السعر','Price display','Precio','价格显示'),()=>[modeLabel,row(tint),row(size),row(pos),row(decimals),row(second)],()=>badgeMode.selectedOptions[0]?.textContent],
   ['pages',tl('الصفحات واللوحة','Pages and panel','Páginas y panel','页面与面板'),()=>[row(themeMode),row(watchMode),row(alertMode),row(budgetMode),...[...options.querySelectorAll(tools)].map(row)]],
@@ -2782,7 +2838,8 @@ async function boughtGames(ids){
  for(let i=0;i<ids.length;i+=50){
   const r=await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json='+encodeURIComponent(JSON.stringify({ids:ids.slice(i,i+50).map(appid=>({appid})),context:{language:'english',country_code:ownCountry().toUpperCase()},data_request:{include_assets:true}})),{credentials:'omit'});
   if(!r.ok)throw Error();
-  for(const x of (await r.json()).response?.store_items||[]){
+  const list=(await r.json()).response?.store_items;if(!Array.isArray(list))throw Error();
+  for(const x of list){
    const name=clean(x.name).slice(0,120),a=x.assets||{};if(x.success!==1||!name)continue;
    const url=f=>f&&a.asset_url_format?'https://shared.fastly.steamstatic.com/store_item_assets/'+String(a.asset_url_format).replace('${FILENAME}',()=>f):'';
    out.set(x.id,{id:x.id,name,type:x.type,parent:x.related_items?.parent_appid,cover:url(a.library_capsule_2x||a.library_capsule),header:url(a.header)});
@@ -2955,7 +3012,7 @@ async function demoSync(){
    const q={ids:part.map(id=>({appid:Number(id)})),context:{language:'english',country_code:cc},data_request:{include_basic_info:true,include_related_items:true}};
    const r=await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json='+encodeURIComponent(JSON.stringify(q)),{credentials:'omit'});
    if(!r.ok)throw Error(String(r.status));
-   const list=(await r.json()).response?.store_items||[];
+   const list=(await r.json()).response?.store_items;if(!Array.isArray(list))throw Error();
    if(epoch!==demoEpoch)return;
    const found=new Map(list.map(x=>[String(x.id),x]));
    const until=Date.now()+21600000;
@@ -2987,6 +3044,8 @@ style.textContent+=`.farq-wants{background:#0B0E12;border-color:#5B8BB4!importan
 .farq-store-tag.farq-wants.farq-store-small{height:18px;gap:5px;padding-inline:5px 7px;font-size:10.5px;line-height:18px}
 .farq-store-tag.farq-wants.farq-store-small svg{width:11px;height:11px}`;
 const wantsHeart='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.6 12.7a5.4 5.4 0 0 1 7.6-7.6l.8.8.8-.8a5.4 5.4 0 0 1 7.6 7.6z"/></svg>';
+// Direction marks inside a name could turn the text around it
+const wantsNames=names=>names.map(s=>iso(s.replace(/[\u202a-\u202e\u2066-\u2069]/g,''))).join(famTr('، ',', ',', ','、'));
 const wantsCard=document.createElement('div');wantsCard.id='farq-wants-card';wantsCard.className='farq-store-card farq-wants';wantsCard.dir=ar?'rtl':'ltr';
 const wantsTags=new Map(),wantsCache=new Map();
 let wantsUser='',wantsBusy=false,wantsNext=0,wantsEpoch=0,wantsOwned=null,wantsKey='';
@@ -3031,8 +3090,7 @@ function wantsShow(info){
    famTr(n+' من عائلتك يبون هذي اللعبة',n+' people in your family want this too',n+' personas de tu familia también quieren este juego','你的家庭中有 '+n+' 人也想要这款游戏'),wantsCard);
   text.className='farq-wants-text';
   if(shared)item('small',famTr('نسخة وحدة تتشارك مع العائلة، ويلعبها واحد في نفس الوقت','One copy is shared with the family, one person plays it at a time','Una copia se comparte con la familia y juega una persona a la vez','一份游戏可与家人共享，同一时间仅限一人游玩'),text);
-  // Direction marks inside a name could turn the text around it
-  if(names.length)item('span',names.map(s=>iso(s.replace(/[\u202a-\u202e\u2066-\u2069]/g,''))).join(famTr('، ',', ',', ','、')),wantsCard).className='farq-wants-who';
+  if(names.length)item('span',wantsNames(names),wantsCard).className='farq-wants-who';
  }
  if(wantsCard.parentNode!==spot.parentNode)spot.before(wantsCard);
 }
@@ -3086,6 +3144,223 @@ async function wantsSync(){
  }finally{wantsBusy=false}
 }
 
+// Family helpers: one switch, and one way to ask who has which copy. The data stays on this PC.
+const helpersLabel=item('label',famTr('مساعد العائلة','Family helpers','Ayudas para la familia','家庭助手'),options);
+helpersLabel.title=famTr('تنبيه إذا فضت النسخة، ومين يشتري الإضافة أو الحزمة، ووش يروح لو طلع أحد','Free copy notice, who should buy a DLC or bundle, and what goes when someone leaves','Aviso de copia libre, quién debe comprar un DLC o lote y qué se pierde si alguien se va','空闲提醒、DLC 与捆绑包购买建议，以及成员离开的影响');
+options.insertBefore(helpersLabel,resetButton);
+const helpersToggle=item('input','',helpersLabel);helpersToggle.type='checkbox';helpersToggle.id='farq-helpers-toggle';helpersToggle.className='farq-store-toggle';
+helpersToggle.checked=true;
+try{helpersToggle.checked=localStorage.getItem('farq-helpers-off')!=='1'}catch{}
+const copiesCache=new Map();
+function helpersTell(){
+ copiesCache.clear();
+ if(typeof window.Millennium?.callServerMethod!=='function')return;
+ askBackend('FamilyTools',{payload:JSON.stringify({off:!helpersToggle.checked})}).catch(()=>{});
+}
+helpersToggle.onchange=()=>{
+ try{localStorage.setItem('farq-helpers-off',helpersToggle.checked?'0':'1')}catch{}
+ helpersTell();clearTools();
+};
+if(!helpersToggle.checked)helpersTell();
+// Another store tab changed the switch
+window.addEventListener('storage',e=>{if(e.key==='farq-helpers-off'){helpersToggle.checked=e.newValue!=='1';copiesCache.clear();clearTools()}});
+function helpersOn(){return !!(active&&enabled&&!setup&&helpersToggle.checked&&familyUser()&&typeof window.Millennium?.callServerMethod==='function')}
+function familyAsk(more,wait){
+ const data={account:familyUser(),...more},key=JSON.stringify(data),old=copiesCache.get(key);
+ if(old?.until>Date.now())return old.answer;
+ const entry={until:Date.now()+30000},stop=Date.now()+wait;
+ entry.answer=(async()=>{
+  for(;;){
+   // Switched off while waiting: asking again would turn the reading back on
+   if(!helpersOn()||familyUser()!==data.account)throw Error();
+   const raw=await Promise.race([askBackend('FamilyCopies',{payload:JSON.stringify(data)}),new Promise((_,no)=>setTimeout(no,25000))]);
+   const reply=typeof raw==='string'?JSON.parse(raw):raw;
+   if(!helpersOn()||familyUser()!==data.account)throw Error();
+   if(reply?.ready&&Array.isArray(reply.people))return reply;
+   // The library is still being read
+   if(Date.now()>stop)throw Error();
+   await new Promise(r=>setTimeout(r,1500));
+  }
+ })();
+ // A failed answer is asked again after 5 s, so a page that keeps asking makes no storm
+ entry.answer.catch(()=>{entry.until=Math.min(entry.until,Date.now()+5000)});
+ if(copiesCache.size>50)copiesCache.clear();
+ copiesCache.set(key,entry);
+ return entry.answer;
+}
+async function familyCopies(ids){const r=await familyAsk({ids:ids.slice(0,500)},6000);return {...r,games:r.games||{}}}
+function clearTools(){
+ leavePeople=[];for(const k of [...dealsCache.keys()])if(k.includes('|leave|'))dealsCache.delete(k);
+ for(const f of [clearHelpers,clearBundle])try{f()}catch{}}
+function resetHelpers(){helpersToggle.checked=true;try{localStorage.removeItem('farq-helpers-off')}catch{}helpersTell();clearTools()}
+
+// Family helper for a DLC that only works with one copy. It only reads, nothing is sent or changed.
+style.textContent+=`.farq-help{background:#0B0E12;border-color:#5B8BB4!important}
+.farq-help svg{fill:#8cb8da}
+.farq-help-text{flex:1;min-width:0;overflow-wrap:anywhere}
+.farq-store-card .farq-help-text small{display:block;color:#a9bac8;font-size:12.5px}
+.farq-help-text>div+div{margin-top:8px}`;
+const helpIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m-1.2 5h2.4v2.4h-2.4zm0 4h2.4v6h-2.4z"/></svg>';
+const helpCard=id=>{const e=document.createElement('div');e.id=id;e.className='farq-store-card farq-help';e.dir=ar?'rtl':'ltr';return e};
+const helpDlc=helpCard('farq-help-dlc');
+let helpUser='',helpBusy=false,helpNext=0,helpEpoch=0;
+function helpDrop(card){detach(card);card.replaceChildren();card.farqKey=''}
+function clearHelpers(){
+ helpEpoch++;helpUser='';helpNext=0;helpDrop(helpDlc);
+}
+// Rows of [title, small text]
+function helpFill(card,rows){
+ const key=JSON.stringify(rows);if(card.farqKey===key)return;
+ card.farqKey=key;card.innerHTML=helpIcon;
+ const box=item('div','',card);box.className='farq-help-text';
+ for(const [title,small] of rows){const row=item('div',title.replace(/^a family/,'A family'),box);if(small)item('small',small,row)}
+}
+const helpWho=(people,ids)=>{
+ const names=ids.map(id=>people.find(p=>String(p?.id)===id)?.name).filter(s=>typeof s==='string'&&s.replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,''));
+ return names.length===ids.length?wantsNames(names):famTr('أحد من عائلتك','a family member','un familiar','家人');
+};
+const helpList=a=>Array.isArray(a)?a.map(String):[];
+async function helpCopies(ids){
+ const r=await familyCopies(ids);
+ if(!r?.ready||!r.me||!Array.isArray(r.people)||!r.games||typeof r.games!=='object')throw Error('No family data');
+ return {me:String(r.me),people:r.people,games:r.games};
+}
+function helpDlcPage(){
+ const dlc=location.pathname.match(/^\/app\/(\d+)/)?.[1],spot=dlc&&document.querySelector('#game_area_purchase');
+ // A soundtrack plays without the game
+ const base=spot&&document.querySelector('.game_area_dlc_bubble:not(.game_area_soundtrack_bubble) a[href*="/app/"]')?.href.match(/\/app\/(\d+)/)?.[1];
+ return base&&base!==dlc&&!document.querySelector('.game_area_already_owned,#appHubAppName .farq-family-tag')?{dlc,base,spot}:null;
+}
+async function helpDlcSync(gone){
+ const page=helpDlcPage();if(!page){helpDrop(helpDlc);return}
+ const {dlc,base}=page,{me,people,games}=await helpCopies([base,dlc]);
+ if(gone())return;
+ const now=helpDlcPage(),game=games[base],owners=helpList(game?.owners),own=helpList(games[dlc]?.owners);
+ const having=owners.filter(o=>helpList(game.dlc?.[o]).includes(dlc));
+ let row;
+ if(now?.dlc!==dlc||now.base!==base||own.includes(me)||helpList(game?.dlc?.[me]).includes(dlc))row=null;
+ else if(having.length){
+  const who=helpWho(people,having),one=having.length===1;
+  row=[one?famTr('نسخة '+who+' فيها هذي الإضافة',who+"'s copy already has this DLC",'La copia de '+who+' ya tiene este DLC',who+' 的副本已有此 DLC'):
+   famTr('هذي الإضافة موجودة في نسخ '+who,'Copies from '+who+' already have this DLC','Las copias de '+who+' ya tienen este DLC',who+' 的副本已有此 DLC'),
+   famTr('في مكتبتك افتح إعدادات اللعبة واختر هذي النسخة. ما يحتاج تشتريها مرة ثانية.','In your library, open the game\'s settings and pick that copy. No need to buy it again.','En tu biblioteca, abre los ajustes del juego y elige esa copia. No hace falta comprarlo otra vez.','在库中打开游戏设置并选择该副本，无需再次购买。')];
+ }else if(owners.length&&!owners.includes(me)&&!own.length){
+  const prices=[...now.spot.querySelectorAll('[data-price-final]')];
+  const use=String(game.use||''),known=owners.includes(use),ids=known?[use]:owners,who=helpWho(people,ids);
+  // Free DLC is not bought, and one without a price is not sold
+  if(prices.some(e=>+e.dataset.priceFinal>0))row=ids.length===1?
+   [famTr('اشترها من حساب '+who,'Buy it from '+who+"'s account",'Cómpralo desde la cuenta de '+who,'请用 '+who+' 的账户购买'),
+    (known?famTr('أنت تلعب نسخة '+who+'.','You play '+who+"'s copy.",'Juegas con la copia de '+who+'.','你玩的是 '+who+' 的副本。'):
+     famTr('نسخة العائلة من حساب '+who+'.','The family copy is '+who+"'s.",'La copia de la familia es de '+who+'.','家庭副本属于 '+who+'。'))+
+    famTr(' الإضافة اللي تنشرى من حساب ثاني ما تشتغل معها.',' DLC bought on another account does not work with it.',' Un DLC comprado en otra cuenta no funciona con ella.','在其他账户购买的 DLC 无法用于该副本。')]:
+   [famTr('اشترها من الحساب اللي تلعب نسخته','Buy it on the account that owns the copy you play','Cómpralo en la cuenta dueña de la copia que juegas','请用你所玩副本的所属账户购买'),
+    famTr('النسخ عند: ','Copies: ','Copias: ','副本拥有者：')+who+famTr('. الإضافة اللي تنشرى من حساب ثاني ما تشتغل مع النسخة.','. DLC bought on another account does not work with that copy.','. Un DLC comprado en otra cuenta no funciona con esa copia.','。在其他账户购买的 DLC 无法用于该副本。')];
+ }
+ if(!row){helpDrop(helpDlc);return}
+ helpFill(helpDlc,[row]);
+ if(helpDlc.parentNode!==now.spot.parentNode)now.spot.before(helpDlc);
+}
+async function helpersSync(){
+ const account=helpersOn()?familyUser():'';
+ if(account!==helpUser){clearHelpers();helpUser=account}
+ if(!account)return;
+ const path=location.pathname,epoch=helpEpoch;
+ if(!helpDlcPage())helpDrop(helpDlc);
+ if(helpBusy||document.hidden||Date.now()<helpNext)return;
+ const gone=()=>epoch!==helpEpoch||!helpersOn()||account!==familyUser()||path!==location.pathname;
+ helpBusy=true;
+ try{await helpDlcSync(gone)}
+ catch{
+  // Unknown is not a reason to keep a claim on the page. A failed call waits 30 s.
+  if(!gone()){helpNext=Date.now()+30000;helpDrop(helpDlc)}
+ }finally{helpBusy=false}
+}
+
+// Cheapest family account for a bundle on /bundle/<id>/ pages.
+const bundleCard=document.createElement('div');bundleCard.id='farq-bundle-card';bundleCard.className='farq-store-card farq-help';bundleCard.dir=ar?'rtl':'ltr';
+let bundleBusy=false,bundleEpoch=0,bundleKey='',bundleUntil=0;
+function clearBundle(){bundleEpoch++;bundleKey='';bundleUntil=0;detach(bundleCard);bundleCard.replaceChildren()}
+function bundleParse(raw){
+ if(!raw)return null;
+ let d;try{d=JSON.parse(raw)}catch{return null}
+ if(!d||d.m_bMustPurchaseAsSet!==0||!Array.isArray(d.m_rgItems)||!d.m_rgItems.length)return null;
+ const items=[],apps=new Set();
+ for(const x of d.m_rgItems){
+  const p=x?.m_nFinalPriceWithBundleDiscount,ids=x?.m_rgIncludedAppIDs;
+  if(!Number.isSafeInteger(p)||p<0||!Array.isArray(ids)||!ids.length)return null;
+  const list=[];
+  for(const id of ids){if(!Number.isSafeInteger(id)||id<=0)return null;const s=String(id);list.push(s);apps.add(s)}
+  items.push({p,apps:list});
+ }
+ return {items,apps:[...apps]};
+}
+async function bundleSync(){
+ if(!helpersOn()||!/^\/bundle\/(\d+)/.test(location.pathname)){clearBundle();return}
+ const host=document.querySelector('[data-ds-bundle-data]');
+ const raw=host?.getAttribute('data-ds-bundle-data')||'';
+ const parsed=bundleParse(raw),account=familyUser(),cc=ownCountry();
+ // The backend answers for 500 games at most
+ if(!parsed||parsed.apps.length>500){detach(bundleCard);return}
+ const key=[account,cc,location.pathname,raw,target,fx?.stamp||'',typeof decimals!=='undefined'?decimals.value:'auto',ar?'1':'0'].join('|');
+ if(key===bundleKey&&Date.now()<bundleUntil){
+  const spot=document.querySelector('#game_area_purchase_top')||host.closest('.game_area_purchase')||host;
+  if(bundleCard.childNodes.length&&bundleCard.parentNode!==spot.parentNode)spot.before(bundleCard);
+  return;
+ }
+ if(bundleBusy)return;
+ if(!bundleKey.startsWith(account+'|'))detach(bundleCard);
+ const epoch=bundleEpoch;bundleBusy=true;
+ try{
+  // Steam's own list knows the user's DLC and games that cannot be shared
+  const [res,cur,mineOwned]=await Promise.all([familyCopies(parsed.apps),cc?currencyOf(cc).catch(()=>''):'',dealsKeep('owned|'+account,()=>dealsOwned('steam'))]);
+  if(epoch!==bundleEpoch||!helpersOn()||familyUser()!==account)return;
+  if(!res?.ready||!res.me||!Array.isArray(res.people)||!res.games||!cur)throw Error();
+  const rate=fx?.rates?.[cur]&&fx?.rates?.[target]?fx.rates[target]/fx.rates[cur]:0;
+  const fmt=cents=>iso(rate?money(cents/100*rate,target):money(cents/100,cur));
+  // A DLC is listed under its game
+  const has=(uid,a)=>res.games[a]?.owners?.includes(uid)||uid===res.me&&mineOwned.has(a)||parsed.apps.some(g=>res.games[g]?.dlc?.[uid]?.includes?.(a));
+  const costOf=uid=>{
+   let cost=0,owned=0;
+   for(const it of parsed.items){
+    if(it.apps.every(a=>has(uid,a)))owned++;
+    else cost+=it.p;
+   }
+   return {cost,owned};
+  };
+  const mine=costOf(res.me);
+  const others=[];
+  for(const p of res.people){
+   if(!p||p.id===res.me||typeof p.name!=='string')continue;
+   const c=costOf(p.id);
+   if(c.cost>0&&mine.cost>0&&c.cost*100<=mine.cost*95)others.push({name:p.name,cost:c.cost,owned:c.owned});
+  }
+  bundleKey=key;bundleUntil=Date.now()+30000;
+  if(!others.length){detach(bundleCard);bundleCard.replaceChildren();return}
+  const bestCost=Math.min(...others.map(o=>o.cost));
+  const winners=others.filter(o=>o.cost===bestCost).slice(0,3);
+  const approx=parsed.apps.some(a=>!res.games[a]);
+  const price=(approx?famTr('تقريبًا ','about ','unos ','约 '):'')+fmt(bestCost);
+  const myPrice=fmt(mine.cost);
+  const who=wantsNames(winners.map(w=>w.name));
+  const total=parsed.items.length;
+  bundleCard.dir=ar?'rtl':'ltr';
+  bundleCard.innerHTML=helpIcon;
+  const box=item('div','',bundleCard);box.className='farq-help-text';
+  if(winners.length===1){
+   item('div',famTr('الأرخص على حساب '+who+': '+price,'Cheapest on '+who+"'s account: "+price,'Más barato en la cuenta de '+who+': '+price,'在 '+who+' 的账户上最便宜：'+price),box);
+   item('small',famTr(who+' يملك '+winners[0].owned+' من '+total+'، وعلى حسابك بتدفع '+myPrice+'. الألعاب اللي تتشارك تبقى مع '+who+'.',who+' owns '+winners[0].owned+' of '+total+', you would pay '+myPrice+' on yours. Games that can be shared stay with '+who+'.',who+' tiene '+winners[0].owned+' de '+total+', tú pagarías '+myPrice+' en la tuya. Los juegos compartibles se quedan con '+who+'.',who+' 已拥有 '+total+' 项中的 '+winners[0].owned+' 项，你在自己账户上需支付 '+myPrice+'。可共享的游戏归 '+who+' 所有。'),box);
+  }else{
+   item('div',famTr('الأرخص على حساب '+who+': '+price,'Cheapest on '+who+': '+price,'Más barato en '+who+': '+price,'在 '+who+' 的账户上最便宜：'+price),box);
+   item('small',famTr('على حسابك بتدفع '+myPrice+'. الألعاب اللي تتشارك تبقى مع المشتري.','You would pay '+myPrice+' on yours. Games that can be shared stay with the buyer.','Tú pagarías '+myPrice+' en la tuya. Los juegos compartibles se quedan con quien compra.','你在自己账户上需支付 '+myPrice+'。可共享的游戏归购买者所有。'),box);
+  }
+  const spot=document.querySelector('#game_area_purchase_top')||host.closest('.game_area_purchase')||host;
+  if(bundleCard.parentNode!==spot.parentNode)spot.before(bundleCard);
+ }catch{
+  // A failed answer waits 30 s
+  detach(bundleCard);bundleCard.replaceChildren();if(epoch===bundleEpoch){bundleKey=key;bundleUntil=Date.now()+30000}
+ }finally{bundleBusy=false}
+}
+
 // "Deals you don't own": Farq's own window with its own list. Nothing on Steam's page is changed, and nothing is asked before the button is used.
 const dealsLabel=item('label',famTr('زر عروض ما تملكها','Deals you don\'t own button','Botón de ofertas que no tienes','未拥有游戏的特惠按钮'),options);
 options.insertBefore(dealsLabel,resetButton);
@@ -3103,7 +3378,9 @@ body:has(>#scc-alert,>#farq-bought)>#farq-deals-open{left:368px}
 #farq-deals[open]{display:flex;flex-direction:column}
 #farq-deals::backdrop{background:#000a}
 #farq-deals header{position:relative;padding:20px 26px 14px;border-bottom:1px solid #2b3947}
-#farq-deals h2{margin:0;padding-inline-end:44px;font:700 22px/1.3 "Motiva Sans","Segoe UI",Arial,sans-serif;color:#fff;letter-spacing:0;text-transform:none}
+#farq-deals nav{display:flex;flex-wrap:wrap;gap:4px 22px;margin:0 0 6px;padding-inline-end:44px}
+#farq-deals nav button{padding:0 2px 5px;border-bottom:3px solid transparent;border-radius:0;font-size:21px;font-weight:700;color:#8fa1b1}
+#farq-deals nav button[aria-selected=true]{color:#fff;border-color:#5B8BB4}
 #farq-deals p{margin:2px 0 12px;color:#9fb1c1}
 #farq-deals button{font:inherit;color:#dbe4ec;background:none;border:0;border-radius:3px;padding:4px 12px;cursor:pointer}
 #farq-deals button:is(:hover,:focus-visible){outline:2px solid #8cb8da}
@@ -3122,41 +3399,56 @@ body:has(>#scc-alert,>#farq-bought)>#farq-deals-open{left:368px}
 #farq-deals a span{display:flex;align-items:center;gap:7px;margin-inline-start:auto}
 #farq-deals i{padding:1px 6px;border-radius:2px;background:#4c6b22;color:#beee11;font-style:normal;font-weight:700}
 #farq-deals s{font-size:12px;color:#8a98a5}
+#farq-deals .farq-deals-who{display:flex;align-items:center;gap:6px;flex:1 0 100%;min-width:0;color:#8cb8da}
+#farq-deals .farq-deals-who strong{flex:none;color:#fff}
+#farq-deals .farq-deals-who bdi{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#farq-deals .farq-deals-who svg{flex:none;width:14px;height:14px;fill:#8cb8da}
+#farq-deals .farq-deals-best{display:grid;grid-template-columns:minmax(0,46fr) minmax(0,54fr);margin-bottom:18px}
+#farq-deals .farq-deals-best>div{flex-direction:column;flex-wrap:nowrap;justify-content:center;align-items:flex-start;gap:6px;min-width:0;padding:12px 28px}
+#farq-deals .farq-deals-best b{max-width:100%;padding:0;font-size:25px}
+#farq-deals .farq-deals-best em{color:#8cb8da;font-style:normal;font-weight:700}
+#farq-deals .farq-deals-best .farq-deals-who{flex:none;max-width:100%}
+#farq-deals .farq-deals-best span{margin:6px 0 0;font-size:19px}
+#farq-deals .farq-deals-best s{font-size:15px}
+@media(max-width:700px){#farq-deals .farq-deals-best{grid-template-columns:1fr}}
 #farq-deals .farq-deals-note{padding:40px 10px;text-align:center;font-size:16px;color:#dbe9f4}
 #farq-deals .farq-deals-more{display:block;margin:20px auto 0;padding:8px 30px;border:1px solid #5B8BB4}
 #farq-deals .farq-deals-more[hidden]{display:none}`;
 const dealsOpen=document.createElement('button');dealsOpen.id='farq-deals-open';dealsOpen.type='button';dealsOpen.dir=ar?'rtl':'ltr';
 dealsOpen.textContent=famTr('عروض ما تملكها','Deals you don\'t own','Ofertas que no tienes','未拥有的特惠游戏');
 const dealsBox=document.createElement('dialog');dealsBox.id='farq-deals';dealsBox.dir=ar?'rtl':'ltr';
-const dealsHead=item('header','',dealsBox),dealsTitle=item('h2',dealsOpen.textContent,dealsHead),dealsInfo=item('p','',dealsHead);
-dealsTitle.id='farq-deals-title';dealsBox.setAttribute('aria-labelledby','farq-deals-title');
+const dealsHead=item('header','',dealsBox),dealsTabs=item('nav','',dealsHead),dealsInfo=item('p','',dealsHead);
+dealsBox.setAttribute('aria-label',dealsOpen.textContent);dealsTabs.setAttribute('role','tablist');
+for(const [tab,text] of [['mine',dealsOpen.textContent],['family',famTr('عائلتك يبونها','Your family wants','Tu familia quiere','家人想要')],['leave',famTr('لو طلع أحد','If someone leaves','Si alguien se va','有人离开时')]]){
+ const b=item('button',text,dealsTabs);b.type='button';b.dataset.tab=tab;b.setAttribute('role','tab');
+ b.onclick=()=>{if(dealsPick.tab===tab)return;dealsPick.tab=tab;dealsCount=60;dealsInfo.textContent='';dealsShow()};
+}
 const dealsClose=item('button','×',dealsHead);dealsClose.type='button';dealsClose.className='farq-deals-x';dealsClose.setAttribute('aria-label',famTr('إغلاق','Close','Cerrar','关闭'));
 dealsClose.onclick=()=>dealsBox.close();
 const dealsBar=item('div','',dealsHead);dealsBar.className='farq-deals-bar';
 const dealsBody=item('div','',dealsBox);dealsBody.className='farq-deals-body';dealsBody.setAttribute('aria-live','polite');
-const dealsPick={min:75,top:0,sort:'rate'},dealsCache=new Map();
+const dealsFirst={tab:'mine',min:75,top:0,sort:'rate',who:1,show:'sale',order:'want',gone:'',lost:'played'},dealsPick={...dealsFirst},dealsCache=new Map();
 let dealsCount=0,dealsRun=0;
 async function dealsList(cc,min){
  const page=async start=>{
-  const q={query:{start,count:200,sort:10,filters:{released_only:true,type_filters:{include_games:true},price_filters:{min_discount_percent:min}}},context:{language:'english',country_code:cc.toUpperCase()},data_request:{include_assets:true,include_reviews:true}};
+  const q={query:{start,count:200,sort:10,filters:{released_only:true,type_filters:{include_games:true},price_filters:{min_discount_percent:min}}},context:{language:'english',country_code:cc.toUpperCase()},data_request:{include_assets:true,include_reviews:true,include_all_purchase_options:true}};
   const r=await fetch('https://api.steampowered.com/IStoreQueryService/Query/v1/?input_json='+encodeURIComponent(JSON.stringify(q)),{credentials:'omit',signal:AbortSignal.timeout(15000)});
   if(!r.ok)throw Error();
-  return (await r.json()).response?.store_items||[];
+  const x=(await r.json()).response;if(!x?.metadata&&!x?.store_items)throw Error();
+  return x.store_items||[];
  };
  // The 600 most popular ones. The first page must arrive, the others may fail
  const [first,...rest]=await Promise.allSettled([page(0),page(200),page(400)]);
  if(first.status==='rejected')throw Error();
  const out=new Map();
  for(const x of [first,...rest].flatMap(r=>r.value||[])){
-  const o=x.best_purchase_option,a=x.assets,rate=x.reviews?.summary_filtered,now=Number(o?.final_price_in_cents),was=Number(o?.original_price_in_cents);
+  const o=gameOption(x),a=x.assets,rate=x.reviews?.summary_filtered,now=Number(o?.final_price_in_cents),was=Number(o?.original_price_in_cents);
   // No adult games: this list does not know what the user filters out. Well reviewed ones only.
   if(x.success!==1||!Number.isSafeInteger(x.appid)||!(o?.discount_pct>=min)||o.hide_discount_pct_for_compliance||o.price_cannot_be_displayed_as_discount||!(now>0&&was>now)||!a?.asset_url_format||!a.header||x.content_descriptorids?.some(d=>d===1||d===3||d===4)||!(rate?.percent_positive>=75&&rate.review_count>=200))continue;
-  const good=rate.percent_positive/100;
   out.set(String(x.appid),{id:String(x.appid),name:String(x.name),pct:o.discount_pct,now,was,nowText:o.formatted_final_price||'',wasText:o.formatted_original_price||'',liked:rate.percent_positive,
-   // Few reviews pull a rating towards the middle
-   score:good-(good-.5)*2**-Math.log10(rate.review_count+1),img:'https://shared.fastly.steamstatic.com/store_item_assets/'+a.asset_url_format.replace('${FILENAME}',()=>a.header)});
+   score:dealsScore(rate),img:dealsImage(a)});
  }
- return [...out.values()];
+ return Object.assign([...out.values()],{short:rest.some(r=>r.status==='rejected')});
 }
 async function dealsOwned(source,account,list){
  const owned=new Set(),until=Date.now()+20000;
@@ -3188,27 +3480,85 @@ function dealsSources(account){
  for(const x of [epicStore,gogStore])if(x.toggle.checked)s.push(x.method);
  return s;
 }
-function dealsLoad(){
- const cc=ownCountry(),account=familyUser(),sources=dealsSources(account),key=[cc,dealsPick.min,account,sources.join()].join('|'),old=dealsCache.get(key);
+const dealsImage=a=>'https://shared.fastly.steamstatic.com/store_item_assets/'+a.asset_url_format.replace('${FILENAME}',()=>a.header);
+// Few reviews pull a rating towards the middle
+function dealsScore(rate){const good=rate?.percent_positive/100;return good>=0&&rate.review_count>0?good-(good-.5)*2**-Math.log10(rate.review_count+1):.5}
+function dealsKeep(key,load){
+ const old=dealsCache.get(key);
  if(old?.until>Date.now())return old.data;
  const entry={until:Date.now()+300000};
- entry.data=(async()=>{
+ entry.data=load(entry);
+ entry.data.catch(()=>{if(dealsCache.get(key)===entry)dealsCache.delete(key)});
+ dealsCache.set(key,entry);
+ return entry.data;
+}
+function dealsLoad(){
+ const cc=ownCountry(),account=familyUser(),sources=dealsSources(account);
+ return dealsKeep([cc,dealsPick.min,account,sources.join()].join('|'),async entry=>{
   if(!cc)throw Error();
   const [list,currency]=await Promise.all([dealsList(cc,dealsPick.min),currencyOf(cc).catch(()=>'')]);
   const answers=await Promise.allSettled(sources.map(s=>Promise.race([dealsOwned(s,account,list),new Promise((_,no)=>setTimeout(no,25000))])));
   const owned=new Set(answers.flatMap(a=>[...a.value||[]])),missed=answers.some(a=>a.status==='rejected');
   // An incomplete answer is asked again soon
+  if(missed||list.short||!currency)entry.until=Date.now()+30000;
+  return {list:list.filter(x=>!owned.has(x.id)),currency,account,missed,short:list.short};
+ });
+}
+async function familyWants(account){
+ const until=Date.now()+60000;
+ for(;;){
+  const raw=await Promise.race([askBackend('FamilyWants',{payload:JSON.stringify({account,all:true})}),new Promise((_,no)=>setTimeout(no,25000))]);
+  const reply=typeof raw==='string'?JSON.parse(raw):raw;
+  // A backend from before this window answers without "people"
+  if(reply?.ready){if(!Number.isInteger(reply.people))throw Error();return reply}
+  // One wishlist per call, or the library is still being read
+  if(Date.now()>until)throw Error();
+  await new Promise(r=>setTimeout(r,reply?.wait?50:900));
+ }
+}
+function dealsPrice(o){
+ const now=Number(o?.final_price_in_cents),was=Number(o?.original_price_in_cents)||now;
+ // Some countries do not let the percentage be shown: still a sale
+ return now>0?{now,was,pack:o.packageid,sale:was>now||o.active_discounts?.length>0,pct:was>now&&!o.hide_discount_pct_for_compliance&&!o.price_cannot_be_displayed_as_discount?Number(o.discount_pct)||0:0,nowText:o.formatted_final_price||'',wasText:o.formatted_original_price||''}:null;
+}
+// 150 games per request, two at a time. False when a request failed
+async function dealsPrices(ids,cc,each){
+ const parts=[];
+ for(let i=0;i<ids.length;i+=150)parts.push(ids.slice(i,i+150));
+ const next=async()=>{while(parts.length){
+  const q={ids:parts.shift().map(id=>({appid:Number(id)})),context:{language:'english',country_code:cc.toUpperCase()},data_request:{include_assets:true,include_categories:true,include_reviews:true,include_all_purchase_options:true}};
+  const r=await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json='+encodeURIComponent(JSON.stringify(q)),{credentials:'omit',signal:AbortSignal.timeout(15000)});
+  if(!r.ok)throw Error();
+  const list=(await r.json()).response?.store_items;if(!Array.isArray(list))throw Error();
+  for(const x of list)each(x);
+ }};
+ return (await Promise.allSettled([next(),next()])).every(r=>r.status==='fulfilled');
+}
+function familyLoad(){
+ const cc=ownCountry(),account=familyUser();
+ return dealsKeep([cc,account,'family'].join('|'),async entry=>{
+  if(!cc)throw Error();
+  const [reply,owned,currency]=await Promise.all([familyWants(account),dealsOwned('steam'),currencyOf(cc).catch(()=>'')]);
+  const ids=Object.keys(reply.matches||{}).filter(id=>/^\d+$/.test(id)&&!owned.has(id)),list=[];
+  let missed=reply.failed>0;
+  const whole=await dealsPrices(ids,cc,x=>{
+   const o=gameOption(x),a=x.assets,m=reply.matches[x.appid],p=dealsPrice(o);
+   // Games with a price that Steam lets a family share (category 62). No adult ones, as in the other list
+   if(x.success!==1||x.type!==0||!m||x.unvailable_for_country_restriction||!p||!a?.asset_url_format||!a.header||!x.categories?.feature_categoryids?.includes(62)||x.content_descriptorids?.some(d=>d===1||d===3||d===4))return;
+   list.push({id:String(x.appid),name:String(x.name),...p,n:m.n,score:dealsScore(x.reviews?.summary_filtered),names:Array.isArray(m.names)?m.names.filter(s=>typeof s==='string'):[],
+    img:dealsImage(a)});
+  });
+  // Some games are better than none
+  if(!whole){if(!list.length)throw Error();missed=true}
   if(missed||!currency)entry.until=Date.now()+30000;
-  return {list:list.filter(x=>!owned.has(x.id)),currency,account,missed};
- })();
- entry.data.catch(()=>{if(dealsCache.get(key)===entry)dealsCache.delete(key)});
- dealsCache.set(key,entry);
- return entry.data;
+  return {list,currency,missed,people:reply.people,open:reply.open};
+ });
 }
 const dealsRate=c=>c&&fx.rates[c]&&fx.rates[target]?fx.rates[target]/fx.rates[c]:0;
 function dealsBarDraw(rate){
  const focus=dealsBar.contains(document.activeElement)?document.activeElement.dataset.key:'';
  dealsBar.replaceChildren();
+ for(const b of dealsTabs.children)b.setAttribute('aria-selected',String(b.dataset.tab===dealsPick.tab));
  const group=(title,name,choices)=>{
   const g=item('div','',dealsBar);item('span',title,g);
   for(const [value,text] of choices){
@@ -3217,59 +3567,114 @@ function dealsBarDraw(rate){
    if(b.dataset.key===focus)b.focus();
   }
  };
- group(famTr('الخصم','Discount','Descuento','折扣'),'min',[50,75,90].map(n=>[n,iso(n+'%+')]));
+ const byPrice=famTr('السعر','Price','Precio','价格'),byPct=famTr('الخصم','Discount','Descuento','折扣'),order=famTr('الترتيب','Sort','Orden','排序');
+ if(dealsPick.tab==='leave')return leaveBar(group);
+ if(dealsPick.tab==='family'){
+  if(!wantsToggle.checked||!familyUser())return;
+  group(famTr('يبيها','Wanted by','Lo quieren','想要人数'),'who',[[1,famTr('أي أحد','Anyone','Cualquiera','不限')],[2,famTr('2 أو أكثر','2 or more','2 o más','2 人及以上')]]);
+  group(famTr('عرض','Show','Mostrar','显示'),'show',[['sale',famTr('المخفّض','On sale','En oferta','特惠中')],['all',famTr('الكل','All','Todos','全部')]]);
+  group(order,'order',[['want',famTr('الأكثر طلبًا','Most wanted','Más deseados','最想要')],['price',byPrice],['pct',byPct]]);
+  return;
+ }
+ group(byPct,'min',[50,75,90].map(n=>[n,iso(n+'%+')]));
  // About 10 and 5 US dollars, as a round number in the user's currency. The choice itself is kept in dollars
- if(rate)group(famTr('السعر','Price','Precio','价格'),'top',[[0,famTr('الكل','Any','Todos','不限')],...[10,5].map(n=>{const p=dealsTop(n);return [n,famTr('تحت ','Under ','Menos de ','低于 ')+iso(withUnit(grouped(p,p<1?2:0),target))]})]);
- group(famTr('الترتيب','Sort','Orden','排序'),'sort',[['rate',famTr('التقييم','Rating','Valoración','评价')],['price',famTr('السعر','Price','Precio','价格')],['pct',famTr('الخصم','Discount','Descuento','折扣')]]);
+ if(rate)group(byPrice,'top',[[0,famTr('الكل','Any','Todos','不限')],...[10,5].map(n=>{const p=dealsTop(n);return [n,famTr('تحت ','Under ','Menos de ','低于 ')+iso(withUnit(grouped(p,p<1?2:0),target))]})]);
+ group(order,'sort',[['rate',famTr('التقييم','Rating','Valoración','评价')],['price',byPrice],['pct',byPct]]);
 }
 function dealsTop(usd){const n=usd*fx.rates[target]/fx.rates.USD,d=10**Math.floor(Math.log10(n));return Math.round(n/d)*d}
-function dealsNote(text){dealsBody.replaceChildren();item('div',text,dealsBody).className='farq-deals-note'}
-async function dealsShow(){
- const run=++dealsRun;
- dealsBarDraw(fx.rates.USD&&fx.rates[target]);
- const wait=setTimeout(()=>{if(run===dealsRun)dealsNote(famTr('جاري البحث عن العروض وقراءة مكتبتك...','Finding deals and reading your library...','Buscando ofertas y leyendo tu biblioteca...','正在查找特惠并读取你的游戏库…'))},150);
- let data;
- try{data=await dealsLoad()}catch{}
- clearTimeout(wait);
- if(run!==dealsRun||!dealsBox.open)return;
- if(!data){
-  dealsNote(famTr('ما قدرنا نجيب العروض من Steam.','Could not get the deals from Steam.','No se pudieron obtener las ofertas de Steam.','无法从 Steam 获取特惠。'));
-  const again=item('button',famTr('حاول مرة ثانية','Try again','Reintentar','重试'),dealsBody);again.type='button';again.className='farq-deals-more';again.onclick=dealsShow;return;
- }
- dealsInfo.textContent=!data.account?famTr('سجّل دخولك في Steam عشان نخفي ألعابك.','Sign in to Steam to leave out the games you own.','Inicia sesión en Steam para ocultar tus juegos.','登录 Steam 后可隐藏已拥有的游戏。'):
-  data.missed?famTr('ما قدرنا نقرأ كل مكتباتك، فممكن تطلع لعبة تملكها.','Some of your libraries could not be read, so a game you own may show up.','No se pudieron leer todas tus bibliotecas; puede aparecer un juego que ya tienes.','部分游戏库无法读取，可能会显示你已拥有的游戏。'):
-  famTr('أشهر الألعاب المخفّضة وتقييمها زين، بدون اللي تملكها.','Popular, well reviewed games on sale, without the ones you own.','Juegos populares y bien valorados en oferta, sin los que ya tienes.','热门好评特惠游戏，不含你已拥有的。');
- const rate=dealsRate(data.currency),price=(cents,text)=>rate?money(cents/100*rate,target):text;
- // Without the store's currency the price limits cannot work, so they are not offered
- if(!rate)dealsBarDraw(0);
- const list=data.list.filter(x=>!dealsPick.top||!rate||x.now/100*rate<=dealsTop(dealsPick.top)).sort({rate:(a,b)=>b.score-a.score,price:(a,b)=>a.now-b.now||b.score-a.score,pct:(a,b)=>b.pct-a.pct||b.score-a.score}[dealsPick.sort]);
- if(!list.length){dealsNote(famTr('ما فيه عروض تطابق اختيارك الحين.','No deals match right now.','Ahora no hay ofertas que coincidan.','目前没有符合条件的特惠。'));return}
+function dealsNote(text,label,click){
+ dealsBody.replaceChildren();item('div',text,dealsBody).className='farq-deals-note';
+ if(label){const b=item('button',label,dealsBody);b.type='button';b.className='farq-deals-more';b.onclick=click}
+}
+// One game. "best" is the wide one on top of the family list
+function dealsCard(x,rate,other,parent,best){
+ const price=(cents,text)=>iso(rate?money(cents/100*rate,target):text);
+ const a=item('a','',parent);a.href='https://store.steampowered.com/app/'+x.id+'/';
+ const img=item('img','',a);img.loading='lazy';img.alt='';img.src=x.img;
+ const text=best?item('div','',a):a;if(!x.img)detach(img);
+ if(best){a.className='farq-deals-best';item('em',famTr('أفضل شراء للعائلة الحين','Best buy for your family right now','La mejor compra para tu familia ahora','现在最值得为家人购买'),text)}
+ const name=item('b',x.name,text);name.dir='auto';name.title=x.name;
+ const row=best?text:item('div','',a),by=item('small','',row);
+ if(x.played!=null)by.textContent=leaveTime(x.played);
+ else if(x.n){
+  by.className='farq-deals-who';by.innerHTML=wantsHeart;
+  item('strong',x.n===1?famTr('1 يبيها','1 wants it','1 lo quiere','1 人想要'):famTr(x.n+' يبونها',x.n+' want it',x.n+' lo quieren',x.n+' 人想要'),by);
+  if(x.names.length)by.title=item('bdi',wantsNames(x.names),by).textContent;
+ }else by.textContent=famTr(x.liked+'% أعجبتهم',x.liked+'% liked','Al '+x.liked+'% le gusta','好评 '+x.liked+'%');
+ const p=item('span','',row);
+ if(x.pct){item('i',iso('-'+x.pct+'%'),p);item('s',price(x.was,x.wasText),p)}
+ item('strong',x.now?price(x.now,x.nowText):x.free?famTr('مجانية','Free','Gratis','免费'):famTr('ما تنباع الحين','Not sold now','No está a la venta','目前未发售'),p);
+ if(other&&x.nowText)p.title=x.nowText;
+}
+function dealsGrid(list,rate,other){
  const grid=document.createElement('div');grid.className='farq-deals-grid';
  const more=document.createElement('button');more.type='button';more.className='farq-deals-more';more.textContent=famTr('عرض المزيد','Show more','Mostrar más','显示更多');
  const add=(from,to)=>{
-  for(const x of list.slice(from,to)){
-   const a=item('a','',grid);a.href='https://store.steampowered.com/app/'+x.id+'/';
-   const img=item('img','',a);img.loading='lazy';img.alt='';img.src=x.img;
-   const name=item('b',x.name,a);name.dir='auto';name.title=x.name;
-   const row=item('div','',a);item('small',famTr(x.liked+'% أعجبتهم',x.liked+'% liked','Al '+x.liked+'% le gusta','好评 '+x.liked+'%'),row);
-   const p=item('span','',row);item('i',iso('-'+x.pct+'%'),p);item('s',iso(price(x.was,x.wasText)),p);item('strong',iso(price(x.now,x.nowText)),p);
-   if(rate&&data.currency!==target&&x.nowText)p.title=x.nowText;
-  }
+  for(const x of list.slice(from,to))dealsCard(x,rate,other,grid);
   more.hidden=to>=list.length;
  };
  add(0,dealsCount);
  more.onclick=()=>{const at=dealsCount;dealsCount+=60;add(at,dealsCount);grid.children[at]?.focus()};
  dealsBody.replaceChildren(grid,more);dealsBody.scrollTop=0;
 }
+async function dealsShow(){
+ const run=++dealsRun,family=dealsPick.tab==='family';
+ dealsBarDraw(fx.rates.USD&&fx.rates[target]);
+ if(dealsPick.tab==='leave')return leaveShow(run);
+ if(family){
+  dealsInfo.textContent=famTr('اشترها مرة، وتتشارك مع العائلة. النسخة يلعبها واحد في نفس الوقت.','Buy once, share with the family. One person plays a copy at a time.','Compra una vez y comparte con la familia. Cada copia la juega una persona a la vez.','购买一次，与家人共享。每份游戏同一时间仅限一人游玩。');
+  if(!familyUser()||typeof window.Millennium?.callServerMethod!=='function'){dealsNote(famTr('سجّل دخولك في Steam عشان نشوف عائلتك.','Sign in to Steam to see your family.','Inicia sesión en Steam para ver a tu familia.','登录 Steam 后可查看你的家庭。'));return}
+  if(!wantsToggle.checked){
+   dealsNote(famTr('نسأل Steam عن قوائم الرغبات العامة لأفراد عائلتك. ما يُرسل إلا رقم حسابهم في Steam، ولـ Steam نفسه بس.','Farq asks Steam for the public wishlists of your family members. Only their Steam IDs are sent, and only to Steam itself.','Farq pide a Steam las listas de deseados públicas de tu familia. Solo se envían sus ID de Steam, y solo a Steam.','Farq 会向 Steam 查询家庭成员的公开愿望单。仅向 Steam 发送他们的 Steam ID。'),
+    famTr('شغّلها','Turn on','Activar','开启'),()=>{wantsToggle.click();dealsShow()});
+   return;
+  }
+ }
+ const wait=setTimeout(()=>{if(run===dealsRun)dealsNote(family?famTr('جاري قراءة قوائم عائلتك...','Reading your family\'s wishlists...','Leyendo las listas de tu familia...','正在读取家人的愿望单…'):famTr('جاري البحث عن العروض وقراءة مكتبتك...','Finding deals and reading your library...','Buscando ofertas y leyendo tu biblioteca...','正在查找特惠并读取你的游戏库…'))},150);
+ let data;
+ try{data=await (family?familyLoad():dealsLoad())}catch{}
+ clearTimeout(wait);
+ if(run!==dealsRun||!dealsBox.open)return;
+ if(!data){
+  dealsNote(family?famTr('ما قدرنا نقرأ قوائم عائلتك.','Could not read your family\'s wishlists.','No se pudieron leer las listas de tu familia.','无法读取家人的愿望单。'):famTr('ما قدرنا نجيب العروض من Steam.','Could not get the deals from Steam.','No se pudieron obtener las ofertas de Steam.','无法从 Steam 获取特惠。'),
+   famTr('حاول مرة ثانية','Try again','Reintentar','重试'),dealsShow);
+  return;
+ }
+ const rate=dealsRate(data.currency),none=()=>dealsNote(famTr('ما فيه عروض تطابق اختيارك الحين.','No deals match right now.','Ahora no hay ofertas que coincidan.','目前没有符合条件的特惠。'));
+ let list,best;
+ if(family){
+  if(!data.people){dealsNote(famTr('ما لقينا عائلة Steam في حسابك.','No Steam Family was found on your account.','No se encontró una familia de Steam en tu cuenta.','你的账户中没有找到 Steam 家庭。'));return}
+  if(data.missed)dealsInfo.textContent=famTr('ما قدرنا نقرأ كل القوائم، فممكن تنقص ألعاب.','Some wishlists or prices could not be read, so games may be missing.','No se pudieron leer todas las listas o precios; pueden faltar juegos.','部分愿望单或价格无法读取，可能缺少一些游戏。');
+  if(!data.open&&!data.missed){dealsNote(famTr('قوائم رغبات عائلتك خاصة أو فاضية. عشان تطلع هنا، كل واحد يخلي "تفاصيل الألعاب" عامة من إعدادات الخصوصية في ملفه على Steam.','Your family\'s wishlists are private or empty. To show them here, each member sets Game details to Public in the privacy settings of their Steam profile.','Las listas de tu familia son privadas o están vacías. Para verlas aquí, cada miembro debe poner Detalles de juegos en Público en la privacidad de su perfil de Steam.','家人的愿望单为非公开或为空。如需在此显示，每位成员需在 Steam 个人资料的隐私设置中将游戏详情设为公开。'));return}
+  const wanted=(a,b)=>b.n-a.n||b.score-a.score||a.now-b.now;
+  list=data.list.filter(x=>x.n>=dealsPick.who&&(dealsPick.show==='all'||x.sale)).sort({want:wanted,price:(a,b)=>a.now-b.now||b.n-a.n,pct:(a,b)=>b.pct-a.pct||wanted(a,b)}[dealsPick.order]);
+  best=list.filter(x=>x.sale).sort(wanted)[0];list=list.filter(x=>x!==best);
+  if(!list.length&&!best){none();return}
+ }else{
+  dealsInfo.textContent=!data.account?famTr('سجّل دخولك في Steam عشان نخفي ألعابك.','Sign in to Steam to leave out the games you own.','Inicia sesión en Steam para ocultar tus juegos.','登录 Steam 后可隐藏已拥有的游戏。'):
+   data.missed?famTr('ما قدرنا نقرأ كل مكتباتك، فممكن تطلع لعبة تملكها.','Some of your libraries could not be read, so a game you own may show up.','No se pudieron leer todas tus bibliotecas; puede aparecer un juego que ya tienes.','部分游戏库无法读取，可能会显示你已拥有的游戏。'):
+   data.short?famTr('ما وصلت كل العروض من Steam، فممكن تنقص ألعاب.','Steam did not send all the deals, so games may be missing.','Steam no envió todas las ofertas; pueden faltar juegos.','Steam 未返回全部特惠，可能缺少一些游戏。'):
+   famTr('أشهر الألعاب المخفّضة وتقييمها زين، بدون اللي تملكها.','Popular, well reviewed games on sale, without the ones you own.','Juegos populares y bien valorados en oferta, sin los que ya tienes.','热门好评特惠游戏，不含你已拥有的。');
+  // Without the store's currency the price limits cannot work, so they are not offered
+  if(!rate)dealsBarDraw(0);
+  list=data.list.filter(x=>!dealsPick.top||!rate||x.now/100*rate<=dealsTop(dealsPick.top)).sort({rate:(a,b)=>b.score-a.score,price:(a,b)=>a.now-b.now||b.score-a.score,pct:(a,b)=>b.pct-a.pct||b.score-a.score}[dealsPick.sort]);
+  if(!list.length){none();return}
+ }
+ dealsGrid(list,rate,rate&&data.currency!==target);
+ if(best){dealsCard(best,rate,rate&&data.currency!==target,dealsBody,true);dealsBody.prepend(dealsBody.lastChild)}
+}
 // The mouse on the button means a click is near: have the list ready
-dealsOpen.onpointerenter=()=>{dealsLoad().catch(()=>{})};
+dealsOpen.onpointerenter=()=>{if(dealsPick.tab==='mine')dealsLoad().catch(()=>{})};
 dealsOpen.onclick=()=>{
  if(!dealsBox.isConnected)document.body.append(dealsBox);
  if(!dealsBox.open)dealsBox.showModal();
+ document.addEventListener('wheel',dealsWheel,{passive:false});
  dealsInfo.textContent='';dealsCount=60;dealsShow();
 };
 dealsBox.onclick=e=>{if(e.target===dealsBox)dealsBox.close()};
-dealsBox.onclose=()=>{dealsRun++;dealsBody.replaceChildren()};
+// The wheel moves the list only, never Steam's page behind the window. On the document, because the dark area around a dialog cannot stop the wheel itself
+const dealsWheel=e=>{if(!dealsBody.contains(e.target)||dealsBody.scrollHeight<=dealsBody.clientHeight)e.preventDefault()};
+dealsBox.onclose=()=>{document.removeEventListener('wheel',dealsWheel);dealsRun++;dealsBody.replaceChildren()};
 function clearDeals(){if(dealsBox.open)dealsBox.close();detach(dealsBox);detach(dealsOpen)}
 function dealsSync(){
  if(!active||!enabled||setup||!dealsToggle.checked||!/^\/(specials|sale)(\/|$)/.test(location.pathname)){clearDeals();return}
@@ -3277,7 +3682,240 @@ function dealsSync(){
 }
 function resetDeals(){
  dealsToggle.checked=true;try{localStorage.removeItem('farq-deals-off')}catch{}
- Object.assign(dealsPick,{min:75,top:0,sort:'rate'});dealsCache.clear();clearDeals();
+ Object.assign(dealsPick,dealsFirst);dealsCache.clear();clearDeals();
+}
+
+// "If someone leaves": the games that go with a member, and what buying back the ones you play costs today.
+style.textContent+=`#farq-deals .farq-leave{margin:0 0 18px;padding:16px 20px;border-inline-start:3px solid #5B8BB4;background:#1a222b}
+#farq-deals .farq-leave h3{margin:0;color:#fff;font-size:22px;line-height:1.35;font-weight:700;letter-spacing:0;text-transform:none}
+#farq-deals .farq-leave div{margin-top:4px;color:#b9c9d6;font-size:15px}
+#farq-deals .farq-leave strong{color:#fff}`;
+let leavePeople=[];
+const leaveN=n=>iso(grouped(n,0));
+const leaveMe=p=>p===leavePeople[0];
+const leaveGames=n=>lang==='ar'?n===1?'لعبة وحدة':n===2?'لعبتين':n%100>=3&&n%100<=10?leaveN(n)+' ألعاب':leaveN(n)+' لعبة':famTr('',leaveN(n)+(n===1?' game':' games'),leaveN(n)+(n===1?' juego':' juegos'),leaveN(n)+' 款游戏');
+function leaveTime(min){
+ if(!min)return famTr('ما لعبتها','Not played','Sin jugar','未玩过');
+ const h=min/60,n=iso(h<10?(Math.round(h*10)/10||.1):grouped(Math.round(h),0));
+ return famTr('لعبتها '+n+' ساعة','You played '+n+' h','Jugaste '+n+' h','已玩 '+n+' 小时');
+}
+function leaveBar(group){
+ if(!helpersOn()||leavePeople.length<2)return;
+ group(famTr('مين يطلع؟','Who leaves?','¿Quién se va?','谁离开？'),'gone',[...leavePeople.slice(1),leavePeople[0]].map(p=>[p.id,leaveMe(p)?famTr('أنا','Me','Yo','我'):p.name?wantsNames([p.name]):'?']));
+ group(famTr('عرض','Show','Mostrar','显示'),'lost',[['played',famTr('اللي لعبتها','Played by you','Los que jugaste','我玩过的')],['all',famTr('الكل','All','Todos','全部')]]);
+}
+function leaveLoad(who){
+ const cc=ownCountry();
+ return dealsKeep([cc,familyUser(),'leave',who].join('|'),async entry=>{
+  if(!cc)throw Error();
+  const [reply,currency]=await Promise.all([familyAsk({leave:who},40000),currencyOf(cc).catch(()=>'')]);
+  // The first look has nobody picked: only the counts matter
+  if(!who||!reply.lost?.length){entry.until=Date.now()+30000;return {...reply,currency,list:[]}}
+  const list=reply.lost.map(([id,name,played])=>({id:String(id),name,played})),byId=new Map(list.map(x=>[x.id,x]));
+  const whole=await dealsPrices(list.map(x=>x.id),cc,x=>{
+   const g=byId.get(String(x.appid||x.id));if(!g)return;
+   g.known=true;
+   if(x.assets?.asset_url_format&&x.assets.header)g.img=dealsImage(x.assets);
+   if(x.success===1&&!x.unvailable_for_country_restriction){if(x.is_free)g.free=true;else Object.assign(g,dealsPrice(gameOption(x)))}
+  });
+  // Short: the family can change
+  entry.until=Date.now()+(whole&&currency?60000:30000);
+  return {...reply,currency,missed:!whole,list};
+ });
+}
+async function leaveShow(run){
+ dealsInfo.textContent=famTr('الألعاب اللي تلعبها من نسخة غيرك، وتروح إذا طلع صاحبها من العائلة.','Games you can only play through a family member\'s copy. They go when that member leaves.','Juegos que solo puedes jugar con la copia de un familiar. Se van cuando esa persona sale de la familia.','只能通过家人的副本游玩的游戏，该成员离开后将无法再玩。');
+ if(!familyUser()||typeof window.Millennium?.callServerMethod!=='function'){dealsNote(famTr('سجّل دخولك في Steam عشان نشوف عائلتك.','Sign in to Steam to see your family.','Inicia sesión en Steam para ver a tu familia.','登录 Steam 后可查看你的家庭。'));return}
+ if(!helpersToggle.checked){dealsNote(famTr('مساعد العائلة طافي.','Family helpers are off.','Las ayudas para la familia están desactivadas.','家庭助手已关闭。'),famTr('شغّله','Turn on','Activar','开启'),()=>{helpersToggle.click();dealsShow()});return}
+ const wait=setTimeout(()=>{if(run===dealsRun)dealsNote(famTr('جاري قراءة مكتبة العائلة...','Reading your family library...','Leyendo tu biblioteca familiar...','正在读取家庭库…'))},150);
+ let data;
+ try{
+  data=await leaveLoad(dealsPick.gone);
+  if(run!==dealsRun)return;
+  const people=data.people;
+  if(people.length>1&&!people.some(p=>p.id===dealsPick.gone)){
+   // Start with the member who takes the most of what the user plays
+   dealsPick.gone=people.slice(1).sort((a,b)=>b.played-a.played||b.gone-a.gone)[0].id;
+   data=await leaveLoad(dealsPick.gone);
+   // That member left in between
+   if(data.people.length>1&&!data.people.some(p=>p.id===dealsPick.gone))data=null;
+  }
+ }catch{data=null}
+ clearTimeout(wait);
+ if(run!==dealsRun||!dealsBox.open)return;
+ if(!data){dealsNote(famTr('ما قدرنا نقرأ مكتبة العائلة.','Could not read your family library.','No se pudo leer tu biblioteca familiar.','无法读取家庭库。'),famTr('حاول مرة ثانية','Try again','Reintentar','重试'),dealsShow);return}
+ leavePeople=data.people;
+ if(leavePeople.length<2){dealsNote(famTr('ما لقينا عائلة Steam في حسابك.','No Steam Family was found on your account.','No se encontró una familia de Steam en tu cuenta.','你的账户中没有找到 Steam 家庭。'));return}
+ dealsBarDraw();
+ const p=leavePeople.find(x=>x.id===dealsPick.gone),me=leaveMe(p),name=p.name?wantsNames([p.name]):famTr('هذا العضو','this member','esta persona','该成员');
+ const box=document.createElement('div');box.className='farq-leave';
+ const lose=p.gone?leaveGames(p.gone):'';
+ item('h3',!p.gone?me?famTr('لو طلعت من العائلة، ما يروح عليك شيء','If you leave, you lose nothing','Si te vas, no pierdes nada','如果你离开，不会失去任何游戏'):famTr('لو طلع '+name+'، ما يروح عليك شيء','If '+name+' leaves, you lose nothing','Si '+name+' se va, no pierdes nada','如果 '+name+' 离开，你不会失去任何游戏'):
+  me?famTr('لو طلعت من العائلة، تروح عليك '+lose,'If you leave, you lose '+lose,'Si te vas, pierdes '+lose,'如果你离开，将失去 '+lose):famTr('لو طلع '+name+'، تروح عليك '+lose,'If '+name+' leaves, you lose '+lose,'Si '+name+' se va, pierdes '+lose,'如果 '+name+' 离开，你将失去 '+lose),box);
+ const rate=dealsRate(data.currency),played=data.list.filter(x=>x.played),sold=played.filter(x=>x.now),gone=played.filter(x=>x.known&&!x.now&&!x.free).length;
+ if(p.gone){
+  let text=p.played?famTr('لعبت منها '+leaveN(p.played),'You played '+leaveN(p.played)+' of them','Jugaste '+leaveN(p.played)+' de ellos','其中你玩过 '+leaveN(p.played)+' 款'):famTr('ما لعبت ولا وحدة منها','You played none of them','No jugaste ninguno','这些你都没玩过');
+  // Games sold only together share one price
+  const packs=new Map(sold.map(x=>[x.pack,x.now]));
+  if(sold.length&&rate)text+=famTr('. شراء اللي لعبتها بسعر اليوم: ','. Buying those back today: ','. Comprarlos hoy: ','。今天买回这些需要：')+iso(money([...packs.values()].reduce((a,b)=>a+b,0)/100*rate,target));
+  if(gone)text+=famTr('. منها '+leaveN(gone)+' ما تنباع الحين','. '+leaveN(gone)+(gone===1?' of them is':' of them are')+' not sold now','. '+leaveN(gone)+(gone===1?' ya no se vende':' ya no se venden'),'。其中 '+leaveN(gone)+' 款目前未发售');
+  if(data.missed||p.played>played.length||played.some(x=>!x.known))text+=famTr('. ما قدرنا نجيب كل الأسعار',' . Some prices could not be read','. No se pudieron leer todos los precios','。部分价格无法读取').replace(' .','.');
+  item('div',text,box);
+ }
+ const list=dealsPick.lost==='played'?played:data.list;
+ if(!list.length){dealsBody.replaceChildren(box);return}
+ dealsGrid(list,rate,rate&&data.currency!==target);
+ dealsBody.prepend(box);
+}
+
+// "Account value" runs on profile pages, another site with its own storage. The store page leaves the picked currency with the backend for it.
+const worthLabel=item('label',famTr('قيمة الحساب في البروفايل','Account value on profiles','Valor de la cuenta en perfiles','个人资料上的账户价值'),options);
+options.insertBefore(worthLabel,resetButton);
+const worthToggle=item('input','',worthLabel);worthToggle.type='checkbox';worthToggle.id='farq-worth-toggle';worthToggle.className='farq-store-toggle';
+worthToggle.checked=true;
+try{worthToggle.checked=localStorage.getItem('farq-worth-off')!=='1'}catch{}
+worthToggle.onchange=()=>{try{localStorage.setItem('farq-worth-off',worthToggle.checked?'0':'1')}catch{}worthSync().catch(()=>{})};
+let worthSent='',worthBusy=false,worthNext=0;
+async function worthSync(){
+ if(worthBusy||setup||Date.now()<worthNext||typeof window.Millennium?.callServerMethod!=='function')return;
+ const cc=ownCountry(),user=steamId(),off=!enabled||!worthToggle.checked,key=[user,off,enabled,target,decimals.value,cc,tint.value,size.value].join('|');
+ if(key===worthSent||!cc&&enabled)return;
+ worthBusy=true;
+ try{
+  const cur=!enabled?'':await currencyOf(cc);
+  await askBackend('ProfileLook',{payload:JSON.stringify({look:{user,off,target,cur,cc,digits:decimals.value,conv:enabled,tint:tint.value,size:size.value}})});
+  worthSent=key;
+ }catch{worthNext=Date.now()+30000}finally{worthBusy=false}
+}
+function resetWorth(){worthToggle.checked=true;try{localStorage.removeItem('farq-worth-off')}catch{}}
+
+// In the cart: what the trading cards you own would bring. The backend reads the inventory, the store page may not.
+const cardsLabel=item('label',famTr('قيمة بطاقاتك في العربة','Your trading cards in the cart','Tus cromos en el carrito','购物车中的卡牌价值'),options);
+options.insertBefore(cardsLabel,resetButton);
+const cardsToggle=item('input','',cardsLabel);cardsToggle.type='checkbox';cardsToggle.id='farq-cards-toggle';cardsToggle.className='farq-store-toggle';cardsToggle.checked=true;
+try{cardsToggle.checked=localStorage.getItem('farq-cards-off')!=='1'}catch{}
+cardsToggle.onchange=()=>{try{localStorage.setItem('farq-cards-off',cardsToggle.checked?'0':'1')}catch{}clearCards();cardsSync().catch(clearCards)};
+style.textContent+=`#farq-cards{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin:12px 0;padding:14px 18px;border-inline-start:3px solid #5B8BB4;border-radius:4px;background:#0B0E12;color:#c3d0db;font:14px/1.45 "Motiva Sans","Segoe UI",Arial,sans-serif;text-align:start;overflow:hidden}
+#farq-cards b{display:block;color:#fff;font-size:18px;font-weight:700;line-height:1.3}#farq-cards .farq-cards-sum{display:block;margin:2px 0;color:#fff;font-size:28px;line-height:1.25;font-weight:700}
+#farq-cards>div:first-child{flex:1 1 200px;min-width:0}#farq-cards small{display:block;color:#a3b3c0;font-size:12.5px}
+#farq-cards a{display:inline-block;margin-top:8px;color:#8cc8f0;font-weight:600;text-decoration:none}#farq-cards a:hover{color:#fff}#farq-cards a:focus-visible{outline:2px solid #66c0f4;outline-offset:2px}
+#farq-cards a.farq-sell{margin:12px 0 5px;margin-inline-end:16px;background:#5b8bb4;color:#060b10;padding:7px 14px;border-radius:3px;font-weight:700}#farq-cards a.farq-sell:hover{background:#8cc8f0}
+#farq-cards .farq-fan{display:flex;flex:none;direction:ltr;padding:6px 8px}#farq-cards img{width:66px;height:77px;object-fit:contain;transform:translateY(var(--y)) rotate(var(--r));filter:drop-shadow(0 3px 5px #000a);transition:transform .15s ease-out}#farq-cards img+img{margin-inline-start:-18px}#farq-cards img:hover{z-index:1;transform:translateY(-6px) scale(1.12)}
+@media(prefers-reduced-motion:reduce){#farq-cards img{transition:none}}`;
+const cardsBox=document.createElement('div');cardsBox.id='farq-cards';cardsBox.dir=ar?'rtl':'ltr';
+let cardsData=null,cardsUser='',cardsNext=0,cardsBusy=false,cardsKey='',cardsTries=0;
+function clearCards(){cardsData=null;cardsUser='';cardsNext=0;cardsKey='';cardsTries=0;detach(cardsBox)}
+function resetCards(){cardsToggle.checked=true;try{localStorage.removeItem('farq-cards-off')}catch{}clearCards()}
+// What reaches the seller from the cheapest offer, in the wallet's own currency. The same sum as Steam's sell window: 5% for Steam and
+// 10% for the game, each at least one step. In some currencies a step is a whole unit, so 4₴ brings 2₴
+const cardsWhole='RUB JPY IDR VND KRW UAH INR CLP COP TWD KZT CRC UYU'.split(' ');
+function afterFee(usd,code){
+ const step=cardsWhole.includes(code)?100:1,p=Math.max(3*step,Math.floor(usd*fx.rates[code]*100/step+1e-6)*step);
+ const fee=(b,r)=>Math.max(step,Math.round(Math.trunc(b*r+1e-9)/step)*step);
+ let b=p-2*step;while(b>step&&b+fee(b,.05)+fee(b,.1)>p)b-=step;
+ return b/100;
+}
+// Steam accepts 100 distinct market names. Quantities are per name, not per game.
+function cardBatches(d){
+ if(d.closed||d.old||d.short)return [];
+ const base='https://steamcommunity.com/market/multisell?appid=753&contextid=6',urls=[];
+ let url=base,count=0;
+ for(const g of [...d.games].sort((a,b)=>a.app-b.app)){
+  let total=0;
+  for(const name of Object.keys(g.names||{}).sort()){
+   const qty=g.names[name];
+   if(!/^\d+-.+$/u.test(name)||!name.startsWith(g.app+'-')||!Number.isSafeInteger(qty)||qty<1)return [];
+   const pair='&items%5B%5D='+encodeURIComponent(name).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16))+'&qty%5B%5D='+qty;
+   if(base.length+pair.length>7000)return [];
+   if(count===100||url.length+pair.length>7000){urls.push(url);url=base;count=0}
+   url+=pair;count++;total+=qty;
+  }
+  if(total!==g.n)return [];
+ }
+ if(count)urls.push(url);
+ return urls;
+}
+function cardsDraw(){
+ const d=cardsData,code=parsePrice(cartData.text)?.code;if(!fx.rates[code])throw Error('No wallet currency');
+ const exact=d.marketCode===code&&d.marketNet>0,priced=(d.games||[]).filter(g=>exact||g.cost>0),n=priced.reduce((s,g)=>s+g.n,0),sum=(exact?d.marketNet/100:priced.reduce((s,g)=>s+g.n*afterFee(g.cost,code),0))/fx.rates[code]*fx.rates[target];
+ const older=exact&&(d.old||d.marketAge>=120);
+ const short=d.short||priced.length<d.games?.length,batches=short?[]:(d.batches??=cardBatches(d)),key=[cardsUser,n,sum,exact,older,d.closed,short,target,decimals.value,...batches].join('|');if(key===cardsKey)return;
+ cardsKey=key;cardsBox.replaceChildren();
+ const text=item('div','',cardsBox);item('b',famTr('ناقصك فلوس؟','Short on cash?','¿Te falta dinero?','钱不够？'),text);
+ if(d.closed)item('div',famTr('شيّك على بطاقاتك، يمكن تجيب لك شي.','Check your trading cards, they may bring you something.','Mira tus cromos, quizá te den algo.','看看你的集换式卡牌，也许能换点钱。'),text);
+ else{
+  item('div',famTr('شيّك على بطاقاتك، تراها تجيب لك','Check your trading cards, they could bring you','Mira tus cromos, te pueden dar','看看你的集换式卡牌，能换'),text);
+  const big=item('span',iso(money(sum,target)),text);big.className='farq-cards-sum';
+  const num=iso(grouped(n,0));
+  item('small',famTr(n===1?'بطاقة وحدة':n===2?'بطاقتين':num+(n%100>=3&&n%100<=10?' بطاقات':' بطاقة'),num+(n===1?' card':' cards'),num+(n===1?' cromo':' cromos'),num+' 张卡牌')+(older?famTr('، آخر صافي معروف بعد الرسوم. راجع السعر قبل البيع',' · Last known net. Check prices before selling',' · Último neto conocido. Revisa los precios',' · 上次净额，出售前请核对价格'):exact?famTr('، صافي آخر أسعار السوق',' · Recent market prices after fees',' · Mercado neto',' · 最近市场净价'):famTr('، تقدير من متوسط أسعار اللعبة بعد الرسوم',' · Estimated from game averages after fees',' · Media por juego tras comisiones',' · 按游戏均价估算税后所得'))+(short?famTr('. بعض بطاقاتك ما انحسبت','. Some of your cards are not counted','. Algunos de tus cromos no están incluidos','。部分卡牌未计入'):''),text);
+ }
+ batches.forEach((url,i)=>{
+  const part=iso((i+1)+'/'+batches.length);
+  const label=batches.length===1?famTr('بيعها كلها','Sell All Cards','Vender todos los cromos','出售全部卡牌'):famTr('بيع الدفعة ','Sell batch ','Vender lote ','出售批次 ')+part;
+  const sell=item('a',label,text);sell.className='farq-sell';sell.href=url+'#farq-cards';
+  sell.onclick=e=>{if(steamId()!==cardsUser||!cardsData?.batches?.includes(url))e.preventDefault()};
+ });
+ const link=item('a',famTr('افتح بطاقاتي','Open my cards','Abrir mis cromos','打开我的卡牌'),text);link.href='https://steamcommunity.com/my/inventory/#753';
+ if(batches.length)item('small',famTr('راجع الأسعار وأكّد البيع في Steam.','Review prices and confirm on Steam.','Revisa los precios y confirma en Steam.','请在 Steam 上核对价格并确认。'),text);
+ const top=priced.filter(g=>/^[\w-]{20,}$/.test(g.icon)).sort((a,b)=>exact?(b.marketNet||0)-(a.marketNet||0):b.cost-a.cost).slice(0,5);if(!top.length)return;
+ const fan=item('div','',cardsBox);fan.className='farq-fan';
+ top.forEach((g,i)=>{const img=new Image(),mid=i-(top.length-1)/2;img.alt='';img.style.setProperty('--r',mid*5+'deg');img.style.setProperty('--y',mid*mid*2.5+'px');img.onerror=()=>img.remove();img.src='https://community.fastly.steamstatic.com/economy/image/'+g.icon+'/144fx168f';fan.append(img)});
+}
+// A game goes into the cart: start reading now, so the number is there when the cart opens
+new PerformanceObserver(l=>{
+ const id=steamId();
+ if(cardsToggle.checked&&enabled&&active&&!setup&&/^7656\d{13}$/.test(id)&&l.getEntries().some(e=>/\/AddItemsToCart|\/cart\/addtocart/.test(e.name)))
+  askBackend('CardsHeld',{payload:JSON.stringify({id})}).catch(()=>{});
+}).observe({type:'resource'});
+function sameCardStock(a,b){
+ if(!a?.games||a.games.length!==b.games.length||!!a.short!==!!b.short||b.old&&!a.old)return false;
+ const games=new Map(a.games.map(g=>[String(g.app),g]));
+ return b.games.every(g=>{
+  const prev=games.get(String(g.app)),names=g.names||{};
+  return prev?.n===g.n&&Object.keys(prev.names||{}).length===Object.keys(names).length&&Object.keys(names).every(k=>prev.names?.[k]===names[k]);
+ });
+}
+async function cardsSync(){
+ const id=cardsToggle.checked&&enabled&&active&&!setup&&!document.hidden&&/^\/cart\/?$/.test(location.pathname)?steamId():'';
+ // A wallet that covers the cart needs no cards
+ if(!/^7656\d{13}$/.test(id)||!valid()||!fx.rates[target]||!cartData?.items.length||!cartTotal?.isConnected||gap.isConnected&&gap.dataset.state==='ok'){detach(cardsBox);return}
+ if(cardsUser!==id){clearCards();cardsUser=id}
+ if(!cardsBusy&&Date.now()>=cardsNext){
+  cardsBusy=true;cardsNext=Date.now()+60000;
+  try{
+   // One page of the inventory per call, so other calls get their turn
+   for(let i=0;i<36;i++){
+    let r=await askBackend('CardsHeld',{payload:JSON.stringify({id,code:parsePrice(cartData.text)?.code})});
+    r=typeof r==='string'?JSON.parse(r.trim().startsWith('{')?r:atob(r)):r;
+    if(cardsUser!==id)return;
+    if(!cartData?.items.length||!cartTotal?.isConnected){cardsNext=0;return}
+    if(r?.wait)continue;
+    const whole=Array.isArray(r?.games)&&(!r.games.length||r.marketNet>0||r.games.some(g=>g.cost>0));
+    // Keep a previous price only for identical cards and quantities.
+    if(whole||Array.isArray(r?.games)&&!sameCardStock(cardsData,r))cardsData=r;
+    if(whole&&!r.old)cardsTries=0;
+    // No prices yet. Or not public, or Steam refused: cardsview.js reads them through a page out of sight, which takes some seconds
+    else if(cardsTries++<12)cardsNext=Date.now()+2000;
+    else{cardsNext=Date.now()+20000;if(r?.closed)cardsData=r}
+    break;
+   }
+  }catch{if(cardsUser===id)cardsNext=Date.now()+(cardsTries++<12?2000:20000)}finally{cardsBusy=false}
+ }
+ if(cardsData?.marketNet&&cardsData.marketCode!==parsePrice(cartData.text)?.code){cardsNext=0;cardsData=null;cardsKey='';detach(cardsBox);return}
+ if(!cardsData||!cardsData.closed&&!cardsData.marketNet&&!cardsData.games.some(g=>g.cost>0)){detach(cardsBox);return}
+ cardsDraw();
+ const spot=cartBox?.isConnected?cartBox:cartSpot();
+ if(spot!==document.body&&cardsBox.previousElementSibling!==spot)spot.after(cardsBox);
+}
+
+// If the store hides the wallet, the inventory subtracts it locally. No line items or balance cross pages.
+let shortfallKey='',shortfallUntil=0;
+function rememberShortfall(short,code,total=false){
+ if(typeof window.Millennium?.callServerMethod!=='function')return;
+ const gapUser=steamId(),amount=Math.max(0,Math.round(short*100)),key=[gapUser,code,amount,total].join('|');
+ if(!/^7656\d{13}$/.test(gapUser)||key===shortfallKey&&Date.now()<shortfallUntil)return;
+ shortfallKey=key;shortfallUntil=Date.now()+60000;
+ askBackend('ProfileLook',{payload:JSON.stringify({gapUser,short:amount,code,total})}).catch(()=>{shortfallKey=''});
 }
 
 // A color for every tag, picked beside its own switch. Tags nobody recolored keep their original look.
@@ -3323,4 +3961,923 @@ function boot(){
  setInterval(sync,1000);sync();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+})();
+// Everything Farq does on steamcommunity.com: converted prices (market.js) and the account value.
+// "Account value" on Steam profiles: what the games cost in the store today, in the user's currency. Only on steamcommunity.com.
+;(()=>{
+"use strict";
+if(location.origin!=='https://steamcommunity.com'||window.top!==window.self||window.__farqProfile)return;
+window.__farqProfile=true;
+const rawLanguage=(document.documentElement.lang||navigator.language||'en').toLowerCase().split(/[-_]/)[0];
+const lang=({schinese:'zh',spanish:'es',latam:'es',arabic:'ar'})[rawLanguage]||(['ar','en','zh','es'].includes(rawLanguage)?rawLanguage:'en');
+const tl=(a,e,s,z)=>lang==='ar'?a:lang==='es'?s:lang==='zh'?z:e;
+let riyalSeen;
+const riyal=()=>riyalSeen??=(()=>{try{
+ const g=document.createElement('canvas').getContext('2d',{willReadFrequently:true});if(!g)return false;
+ const draw=t=>{g.clearRect(0,0,40,40);g.font='24px "Motiva Sans","Segoe UI",Arial,sans-serif';g.fillText(t,4,30);return g.getImageData(0,0,40,40).data.join()};
+ return draw('\u20c1')!==draw('\u20cf');
+}catch{return false}})();
+function digits(c){return ['KWD','OMR','BHD','JOD','TND','LYD'].includes(c)?3:['JPY','KRW','VND','CLP','IQD','LBP','YER'].includes(c)?0:2}
+function roundFixed(n,d){
+ const scale=10**d,x=Math.abs(n)*scale;
+ if(x>=Number.MAX_SAFE_INTEGER/4)return n.toFixed(d);
+ const whole=Math.floor(x),fraction=x-whole;
+ const units=whole+(fraction>=0.5-Math.min(1e-7,x*Number.EPSILON*2)?1:0);
+ const s=String(units).padStart(d+1,'0');
+ return (n<0&&units?'-':'')+(d?s.slice(0,-d)+'.'+s.slice(-d):s);
+}
+function grouped(n,d){return roundFixed(n,d).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
+function withUnit(text,c){return c==='SAR'&&riyal()?'\u20c1 '+text:text+' '+c}
+const iso=t=>'\u2066'+t+'\u2069',SMALL=1500;
+const el=(tag,text,parent,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;parent?.append(e);return e};
+const ask=async(method,data)=>{
+ let t;const r=await Promise.race([Millennium.callServerMethod('steam-currency-converter',method,data?{payload:JSON.stringify(data)}:{}),new Promise((_,no)=>{t=setTimeout(no,20000)})]).finally(()=>clearTimeout(t));
+ return typeof r==='string'?JSON.parse(r.trim().startsWith('{')?r:atob(r)):r;
+};
+let look,rates={},cur='',rate=1;
+const money=n=>iso(withUnit(grouped(n,look.digits==='auto'||!/^\d$/.test(look.digits)?n>=1e3?0:digits(cur):Number(look.digits)),cur));
+const price=cents=>money(cents/100*rate);
+// Kept for an hour, so that not every page asks the backend
+async function needRates(){
+ if(rates.USD)return;
+ const key='farq-rates';
+ try{const s=JSON.parse(localStorage.getItem(key)),age=Date.now()-s.at;if(age>=0&&age<36e5&&s.rates.USD===1){rates=s.rates;return}}catch{}
+ try{rates=(await ask('GetRates')).rates||{}}catch{}
+ if(rates.USD)try{localStorage.setItem(key,JSON.stringify({at:Date.now(),rates}))}catch{}
+}
+// Prices on the Community Market and in the inventory, and the wallet in the header. Only a label beside Steam's own price:
+// nothing is replaced, and windows where something is bought or sold are left alone.
+const MARKET=/^\/market(?:\/|$)/.test(location.pathname),BAG=/^\/(?:id|profiles)\/[^/]+\/inventory(?:\/|$)/.test(location.pathname);
+const WALLET='#header_wallet_balance,#marketWalletBalanceAmount',BAGPRICE='[id^=iteminfo]';
+const LEAVE='script,style,svg,canvas,textarea,input,select,option,[contenteditable],[hidden],dialog,[role=dialog],[aria-modal=true],.newmodal,[id^=market_sell_dialog],[id^=market_buy],#farq-inventory,#farq-sale,#farq-worth';
+const source='auto',candidates=new Set();let detected='',ambiguous=false;
+const steamIds='USD GBP EUR CHF RUB PLN BRL JPY NOK IDR MYR PHP SGD THB VND KRW TRY UAH MXN CAD AUD NZD CNY INR CLP PEN COP ZAR HKD TWD SAR AED SEK ARS ILS BYN KZT KWD QAR CRC UYU BGN HRK CZK DKK HUF RON'.split(' ');
+const displayOnly='OMR BHD JOD IQD EGP MAD DZD TND LYD LBP YER'.split(' ');
+const codes=[...steamIds.filter(c=>!['ILS','HRK','BGN'].includes(c)),...displayOnly];
+const aliases=['US$|$','£','€','Fr.|SFr.','₽|руб.|руб','zł','R$','¥|円','kr','Rp|Rp.','RM','₱|P','S$','฿','₫|đ','₩','₺|TL','₴|грн.|грн','Mex$|MX$|$','CDN$|C$|CA$|$','A$|AU$|$','NZ$|$','¥|元|CN¥','₹|Rs.','CLP$|$','S/.|S/','COL$|COP$|$','R','HK$','NT$','SR|ر.س|ر.س.|﷼|⃁','د.إ|د.إ.','kr','ARS$|$','Br','₸|тг|тг.','KD|د.ك','QR|ر.ق','₡','$U|U$|$','Kč','kr','Ft','lei','RO|ر.ع','BD|د.ب','JD|د.أ','ID|د.ع','E£|ج.م','DH|د.م','DA|د.ج','DT|د.ت','LD|د.ل','LL|ل.ل','YR|ر.ي'];
+const normalize=t=>/^[\x00-\x7f]*$/.test(t)?t.replace(/\s+/g,' ').trim():t.normalize("NFKC").replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/٫/g,'.').replace(/٬/g,',').replace(/\s+/g,' ').trim();
+const token=t=>normalize(t).replace(/ /g,'').toUpperCase();
+const marks=new Map();
+codes.forEach((c,i)=>displayOnly.includes(c)||[c,...aliases[i].split('|')].forEach(a=>{
+ const k=token(a);if(!marks.has(k))marks.set(k,new Set());marks.get(k).add(c);
+}));
+function kwdGrouped(raw,num,english){
+ return /^\d{1,3}([.,])\d{3}(?:\1\d{3})+$/.test(num)||
+  (/^\d{1,3},\d{3}$/.test(num)&&(raw.includes('٬')||english));
+}
+const zero=t=>t.replace(/(^|\p{Sc}) ?(?=[.,]\d{1,2}(?!\d))/u,'$10');
+const commaCents='EUR RUB PLN BRL NOK TRY UAH ARS SEK BYN DKK CZK HUF RON'.split(' '),wholeMoney='IDR VND CLP COP CRC UYU KZT'.split(' ');
+function unclear(num,code){return digits(code)===2&&!wholeMoney.includes(code)&&(commaCents.includes(code)?/^\d{1,3},\d{3}$/:/^\d{1,3}\.\d{3}$/).test(num)}
+function parsePrice(raw){
+ if(raw.length>85||!/[0-9٠-٩]/.test(raw))return null;
+ const t=zero(normalize(raw)).replace(/([.,])[-\u2013]{1,2}(?=\D*$)/,'$100');
+ const m=t.match(/^([^0-9]*)(\d(?:[\d., '’]*\d)?)([^0-9]*)$/);
+ if(!m)return null;
+ const left=token(m[1]),right=token(m[3]);
+ if(right==='P'||right==='R'||(left==='P'||left==='R')&&!/^[PR]\s*[\d., ]+$/u.test(t))return null;
+ const list=marks.get(left||right);
+ if(!list||left&&right&&!marks.has(right))return null;
+ const options=Array.from(list).filter(c=>!right||marks.get(right)?.has(c));
+ if(!options.length)return null;
+ let code=source==='auto'?detected:source;
+ if(!code&&options.length===1&& !['R','P'].includes(left||right))code=options[0];
+ if(!code){ambiguous=true;for(const c of options)candidates.add(c);return null}
+ if(!options.includes(code))return null;
+ let num=m[2],decimals=code==='KWD'?3:2;
+ if(unclear(num,code))return null;
+ let tail=num.match(/[.,](\d{1,3})$/);
+ let fraction='';
+ if(tail&&tail[1].length<=decimals&&!(code==='KWD'&&kwdGrouped(raw,num,/^en(?:glish)?$/i.test(rawLanguage)))){
+   fraction=tail[1];num=num.slice(0,-tail[0].length);
+   if(num.includes(tail[0][0]))return null;
+ }
+ if(!/^(?:\d+|\d{1,3}([., '’])\d{3}(?:\1\d{3})*)$/.test(num))return null;
+ const n=Number(num.replace(/\D/g,'')+'.'+(fraction||'0'));
+ return Number.isFinite(n)&&n<=1e12?{code,n}:null;
+}
+const signs=[...new Set(codes.flatMap((c,i)=>displayOnly.includes(c)?[]:[c,...aliases[i].split('|')]).map(normalize))].sort((a,b)=>b.length-a.length);
+const letter=c=>!!c&&/[\p{L}\p{N}]/u.test(c);
+// A short text with one price in it, like "From $0.43"
+function priceIn(raw){
+ if(!/\d|[٠-٩]/.test(raw)||raw.length>200)return null;
+ const t=zero(normalize(raw)),hits=[];
+ for(const m of t.matchAll(/\d(?:[\d., '’]*\d)?(?:[.,][-–]{1,2})?/g)){
+  const a=t.slice(0,m.index).trimEnd(),b=t.slice(m.index+m[0].length).trimStart();
+  const left=signs.find(s=>a.endsWith(s)&&!letter(a.at(-s.length-1))),right=signs.find(s=>b.startsWith(s)&&!(letter(s.at(-1))&&letter(b[s.length])));
+  const sign=left||right;if(!sign)continue;
+  let options=[...marks.get(token(sign))];if(left&&right)options=options.filter(c=>marks.get(token(right)).has(c));
+  // Here a bare $ is the US one, the others are written A$, CDN$ and so on. Letters alone ("P250", "kr") count only as the wallet's own currency
+  const code=!/\p{Sc}/u.test(sign)&&token(sign)!==own?options.find(c=>c===own):sign==='$'&&!right?'USD':options.length===1?options[0]:options.find(c=>c===own);
+   // P250 and R8 are weapons
+  if(!code||/^[PR]$/.test(sign)&&!/^[PR] ?[\d.,]*[.,]\d\d$/.test(t))continue;
+  detected=code;const p=parsePrice(code+' '+m[0]);if(p)hits.push(p);
+ }
+ return hits.length===1?hits[0]:null;
+}
+let own='';
+const labelled=new Set(),PRICE='data-farq-price';
+const unlabel=e=>{labelled.delete(e);e.removeAttribute(PRICE)};
+function label(e){
+ const text=[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.data).join(e.childElementCount?' ':''),p=!e.closest(LEAVE)&&priceIn(text);
+ // An item's own description can talk about in-game dollars, so in the inventory only the wallet's currency counts
+ if(!p||p.code===cur||BAG&&p.code!==own||!rates[p.code]||!rates[cur]||getComputedStyle(e).textDecorationLine.includes('line-through')){if(labelled.has(e))unlabel(e);return}
+ const t='≈ '+money(p.n/rates[p.code]*rates[cur]);
+ if(e.getAttribute(PRICE)===t)return;
+ if(!labelled.has(e)&&!['none','normal'].includes(getComputedStyle(e,'::after').content))return;
+ e.setAttribute(PRICE,t);labelled.add(e);
+ // Half a number is worse than none
+ if(getComputedStyle(e).overflowX!=='visible'&&e.scrollWidth>e.clientWidth+1)unlabel(e);
+}
+function look4(root){
+ if(!root.isConnected)return;
+ const all=new Set([root]),walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
+ while(n=walk.nextNode())if(/[0-9٠-٩]/.test(n.data))all.add(n.parentElement);
+ for(const e of all)if(MARKET||e.closest(WALLET)||BAG&&e.closest(BAGPRICE))label(e);
+}
+const priced=()=>MARKET||BAG||!!document.querySelector(WALLET);
+async function market(){
+ if(!look.conv||!priced())return;
+ const sheet=document.createElement('style'),c=/^#[0-9a-f]{6}$/i.test(look.tint)?look.tint:'#a4ffdd',light=[1,3,5].reduce((v,n,i)=>v+parseInt(c.slice(n,n+2),16)*[.299,.587,.114][i],0)>145;
+ sheet.textContent=`[${PRICE}]::after{content:attr(${PRICE});display:inline-block;direction:ltr;unicode-bidi:isolate;vertical-align:middle;white-space:nowrap;margin:1px 5px;padding:1px 6px;border-radius:4px;font:600 ${/^\d\d$/.test(look.size)?look.size:12}px/1.4 Arial,sans-serif;background:${light?'#112d35':'#edf6fa'};color:${c}}`;
+ // The page's own start must be over before anything is added to it
+ if(document.readyState!=='complete')await new Promise(ok=>window.addEventListener('load',ok,{once:true}));
+ await needRates();if(!rates[cur])return;
+ own=steamIds[Number(window.g_rgWalletInfo?.wallet_currency)-1]||look.cur;
+ document.head.append(sheet);
+ if(!MARKET&&!BAG){for(const e of document.querySelectorAll(WALLET))look4(e);return}
+ const waiting=new Set();let timer;
+ new MutationObserver(list=>{
+  for(const r of list)if(r.type==='characterData'){if(r.target.parentElement)waiting.add(r.target.parentElement)}else waiting.add(r.target)
+  timer??=setTimeout(()=>{
+   timer=null;const now=new Set(waiting);waiting.clear();
+   for(const e of labelled)if(!e.isConnected)labelled.delete(e);
+   for(const e of now){let p=e.parentElement;while(p&&!now.has(p))p=p.parentElement;if(!p)look4(e)}
+  },100);
+ }).observe(document.body,{subtree:true,childList:true,characterData:true});
+ look4(document.body);
+}
+
+const count=n=>iso(grouped(n,0)),hours=min=>{const h=min/60,n=iso(h<10?(Math.round(h*10)/10||(min?.1:0)):grouped(h,0));return tl(n+' ساعة',n+' h',n+' h',n+' 小时')};
+const games=n=>lang==='ar'?n===1?'لعبة وحدة':n===2?'لعبتين':n%100>=3&&n%100<=10?count(n)+' ألعاب':count(n)+' لعبة':tl('',count(n)+(n===1?' game':' games'),count(n)+(n===1?' juego':' juegos'),count(n)+' 款游戏');
+
+// The games page carries the list this viewer may see. A private one has none.
+async function library(id){
+ const r=await fetch('/profiles/'+id+'/games/?tab=all',{signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error();
+ const ssr=JSON.parse(new DOMParser().parseFromString(await r.text(),'text/html').getElementById('valve-ssr-data')?.textContent||'{}');
+ const all=JSON.parse(ssr.renderContext?.queryData||'{}').queries||[],q=all.find(q=>q.queryKey?.[0]==='OwnedGames'&&String(q.queryKey[1])===id)?.state?.data;
+ // Your own list is always there, so without it the page has changed
+ if(!Array.isArray(q)&&String(window.g_steamID)===id)throw Error();
+ // Only the owner's own page lists the games they marked private
+ const out=new Map(),secret=new Set(JSON.stringify(all.find(q=>q.queryKey?.[0]==='AccountPrivateApps')?.state?.data||'').match(/\d+/g)?.map(Number));
+ // Family games someone else owns are in the list too
+ for(const g of Array.isArray(q)?q:[])if(!g?.family_shared&&Number.isSafeInteger(g?.appid)&&g.appid>0)out.set(g.appid,{id:g.appid,name:String(g.name||''),min:Number(g.playtime_forever)||0,hide:secret.has(g.appid)||[3,4].some(n=>g.content_descriptorids?.includes?.(n))});
+ return [...out.values()];
+}
+async function items(ids,assets){
+ const q={ids:ids.map(appid=>({appid})),context:{language:'english',country_code:look.cc.toUpperCase()},data_request:assets?{include_assets:true}:{include_all_purchase_options:true}};
+ const r=await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json='+encodeURIComponent(JSON.stringify(q)),{credentials:'omit',signal:AbortSignal.timeout(20000)});
+ if(!r.ok)throw Error();
+ const list=(await r.json()).response?.store_items;if(!Array.isArray(list))throw Error(); // no data is a failure, not "no price"
+ return list;
+}
+async function worth(list,step){
+ const parts=[],byId=new Map(list.map(g=>[g.id,{...g}]));let done=0;
+ for(let i=0;i<list.length;i+=150)parts.push(list.slice(i,i+150).map(g=>g.id));
+ const all=parts.length,next=async()=>{while(parts.length){
+  const part=parts.shift();
+  for(const x of await items(part).catch(()=>items(part))){
+   const g=byId.get(x.appid);if(!g)continue;
+   if(x.is_free){g.free=true;continue}
+   // The price on the game's own page, never a bundle. A hub page (Call of Duty) sells other games and has no best option.
+   // A month of a subscription is not the price of a game
+   const o=x.success===1&&x.best_purchase_option&&!x.unvailable_for_country_restriction&&(x.purchase_options||[]).find(o=>o.packageid),now=o?.recurrence_info?0:Number(o?.final_price_in_cents);
+   if(now>0){
+    g.now=now;
+    // Poland gets the sale price as the original one, the discount is only in the list
+    g.was=Math.max(now,Number(o.original_price_in_cents)||0,(o.active_discounts||[]).reduce((n,d)=>n+(Number(d.discount_amount)||0),now));g.pack=o.packageid;
+   }
+  }
+  step?.(++done/all);
+ }};
+ // Four at a time. Half a sum would be wrong, so one failure stops it all
+ await Promise.all([next(),next(),next(),next()]);
+ // Games sold only together (GTA Trilogy) share one price
+ const packs=Map.groupBy([...byId.values()].filter(g=>g.was),g=>g.pack);
+ for(const a of packs.values())for(const g of a){g.was/=a.length;g.now/=a.length}
+ const gs=[...byId.values()],sold=gs.filter(g=>g.was),sum=(a,k)=>a.reduce((n,g)=>n+g[k],0),shut=sold.filter(g=>!g.min),minutes=sum(gs,'min'),most=(a,k)=>a.reduce((b,g)=>g[k]>(b?.[k]||0)?g:b,null);
+ return {ids:new Set(byId.keys()),list:gs.toSorted((a,b)=>b.min-a.min||(b.was||0)-(a.was||0)),n:gs.length,sold:sold.length,free:gs.filter(g=>g.free).length,full:sum(sold,'was'),now:sum(sold,'now'),
+  // People can hide their playtime: then every game shows zero
+  minutes,shut:minutes?shut.length:null,shutFull:sum(shut,'was'),dear:most(sold,'was'),played:most(gs,'min')};
+}
+
+// Trading cards that can be sold. Only asked for when the backend could not read the inventory because it is not public
+async function cards(id,again=2){
+ const games={},rest='farq-cards-wait';let from='',total,rows=0,short=false;
+ // After a refusal or an answer without its data Steam is left alone for ten minutes
+ try{const age=Date.now()-Number(localStorage.getItem(rest));if(age>=0&&age<6e5)return}catch{}
+ const stop=()=>{try{localStorage.setItem(rest,String(Date.now()))}catch{}};
+ for(let page=0;;page++){
+  if(page===10){short=true;break}
+  const r=await fetch('/inventory/'+id+'/753/6?l=english&count=2000'+from,{signal:AbortSignal.timeout(30000)});
+  // Steam refuses the same list twice at a time, and its own inventory page asks for it too
+  if(r.status===500&&again){await new Promise(ok=>setTimeout(ok,4000));return cards(id,again-1)}
+  if(!r.ok)return stop();
+  const d=await r.json(),kind=new Map(),known=new Set();
+  if(d?.success!==1||!Number.isInteger(d.total_inventory_count)||!from&&d.total_inventory_count&&!d.assets?.length)return stop();
+  // Something came or went between two pages: start over, or cards are missed or counted twice
+  total??=d.total_inventory_count;if(d.total_inventory_count!==total)return again?cards(id,again-1):undefined;
+  for(const x of d.descriptions||[]){
+   known.add(x.classid+'_'+x.instanceid);
+   const has=n=>x.tags?.some(t=>t.internal_name===n);
+   if(x.marketable===1&&has('item_class_2')&&!has('cardborder_1')&&x.market_fee_app>0)kind.set(x.classid+'_'+x.instanceid,x);
+  }
+  rows+=d.assets?.length||0;
+  for(const a of d.assets||[]){const k=a.classid+'_'+a.instanceid,x=kind.get(k);if(!known.has(k))short=true;if(!x)continue;
+   const g=games[x.market_fee_app]??={app:x.market_fee_app,n:0,icon:String(x.icon_url||'')},qty=Number(a.amount)||1;
+   g.n+=qty;
+   const name=x.market_hash_name;
+   if(typeof name==='string'&&name.startsWith(x.market_fee_app+'-')){
+    g.names??={};g.names[name]=(g.names[name]||0)+qty;
+   }
+  }
+  if(!d.more_items)break;
+  // More is promised: without a new place to go on from, the rest is lost
+  const next='&start_assetid='+d.last_assetid;if(!/^\d+$/.test(d.last_assetid)||next===from)return stop();
+  from=next;
+ }
+ if(rows<total)short=true;
+ await ask('CardsLeave',{id,games:Object.values(games),...short&&{short}});
+}
+const box=document.createElement('div');box.id='farq-worth';box.dir=lang==='ar'?'rtl':'ltr';
+const css=document.createElement('style');
+css.textContent=`#farq-worth,#farq-worth *{box-sizing:border-box}#farq-worth{margin:0 0 16px;padding:18px 20px;border:1px solid #2b3947;border-inline-start:3px solid #5B8BB4;border-radius:4px;background:#0B0E12;color:#c3d0db;font:14px/1.45 "Motiva Sans","Segoe UI",Arial,sans-serif;text-align:start}
+#farq-worth .fw-top{display:flex;justify-content:space-between;color:#8cb8da;font-size:15px;font-weight:600}
+#farq-worth .fw-big{margin-top:6px;color:#fff;font-size:42px;line-height:1.2;font-weight:700;overflow-wrap:anywhere}
+#farq-worth .fw-soft{color:#a3b3c0}
+#farq-worth .fw-stats{display:flex;flex-wrap:wrap;gap:12px 32px;margin:16px 0;padding:14px 0;border-block:1px solid #222d38}
+#farq-worth .fw-stats small,#farq-worth .fw-pair small{display:block;color:#a3b3c0;font-size:13px}
+#farq-worth .fw-stats b{color:#fff;font-size:20px;font-weight:700}
+#farq-worth .fw-pair{display:flex;flex-wrap:wrap;gap:14px}
+#farq-worth .fw-pair>a{display:flex;flex:1 1 260px;gap:12px;align-items:center;min-width:0;min-height:65px;border-radius:3px;background:#141b22;color:inherit;text-decoration:none;overflow:hidden}
+#farq-worth .fw-pair>a:hover{background:#1d2731}
+#farq-worth .fw-pair img{flex:none;width:138px;height:65px;object-fit:cover}
+#farq-worth .fw-pair span{min-width:0;padding:4px 0;padding-inline-end:10px}
+#farq-worth .fw-pair b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#fff;font-size:14px;line-height:1.25;font-weight:600}
+#farq-worth table{width:100%;margin-top:16px;border-collapse:collapse;background:#141b22}
+#farq-worth th,#farq-worth td{padding:9px 14px;text-align:start;color:#c3d0db;font-weight:400}
+#farq-worth thead th{overflow-wrap:anywhere;color:#8cb8da;font-weight:600}#farq-worth td{color:#fff;font-size:16px;font-weight:600}#farq-worth tbody tr{border-top:1px solid #222d38}
+#farq-worth .fw-both{margin-top:10px;color:#8cb8da}
+#farq-worth .fw-do{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}#farq-worth .fw-do:empty{display:none}
+#farq-worth button{padding:8px 15px;border:0;border-radius:3px;background:#1d2731;color:#dbe4ec;font:600 14px/1.4 "Motiva Sans","Segoe UI",Arial,sans-serif;cursor:pointer}
+#farq-worth button:hover{background:#2a3845}#farq-worth button.fw-main{background:#5B8BB4;color:#0B0E12}#farq-worth button.fw-main:hover{background:#74a3cb}#farq-worth button:disabled{opacity:.6;cursor:default}
+#farq-worth button:focus-visible,#farq-worth a:focus-visible{outline:2px solid #66c0f4;outline-offset:2px}
+#farq-worth .fw-note{margin-top:12px;color:#8b9ba9;font-size:12.5px}
+#farq-worth dialog{width:min(860px,94vw);max-width:none;padding:18px;border:1px solid #2b3947;border-radius:6px;background:#12171d;color:#dbe4ec}#farq-worth dialog::backdrop{background:#000a}
+#farq-worth canvas{display:block;width:min(100%,105vh);height:auto;margin:0 auto;border-radius:3px}
+#farq-worth [hidden]{display:none}#farq-worth dialog>.fw-do:first-child{margin:0 0 12px}#farq-worth button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #66c0f4;color:#fff}#farq-worth dialog .fw-note{margin-top:8px}#farq-worth dialog .fw-note:empty{display:none}
+#farq-worth .fw-choose{margin-top:12px}#farq-worth label{display:flex;align-items:center;gap:12px;margin-bottom:10px;color:#a3b3c0;font-size:13px}#farq-worth input[type=range]{flex:1;min-width:0;accent-color:#66c0f4}
+#farq-worth input[type=search]{width:100%;padding:8px 12px;border:1px solid #3a4a59;border-radius:3px;background:#0b0e12;color:#fff;font:14px/1.4 "Motiva Sans","Segoe UI",Arial,sans-serif}#farq-worth input::placeholder{color:#8b9ba9;opacity:1}#farq-worth input:focus-visible{outline:2px solid #66c0f4;outline-offset:1px}
+#farq-worth .fw-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;height:128px;margin-top:10px;padding:3px;overflow-y:auto;align-content:start}#farq-worth .fw-list>.fw-soft{grid-column:1/-1}
+#farq-worth .fw-list button{position:relative;height:54px;padding:3px 5px;overflow:hidden;font-size:11px;line-height:1.2;overflow-wrap:anywhere}#farq-worth .fw-list img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#farq-worth .fw-list button[aria-pressed=true]{box-shadow:none;outline:3px solid #66c0f4;outline-offset:0}#farq-worth .fw-list button:focus-visible{outline:3px solid #fff}
+#farq-worth .fw-end{position:sticky;bottom:-18px;margin:12px -18px -18px;padding:12px 18px;background:#12171d}`;
+const title=tl('قيمة الحساب','Account value','Valor de la cuenta','账户价值');
+function head(){box.replaceChildren();const t=el('div','',box,'fw-top');el('span',title,t);el('span','Farq',t).dir='ltr'}
+function note(text,button,run){head();el('div',text,box,'fw-soft').setAttribute('role','status');if(button){const b=el('button',button,el('div','',box,'fw-do'),'fw-main');b.type='button';b.onclick=run}}
+const percent=p=>tl('نحسب الأسعار… ','Adding up prices… ','Sumando precios… ','正在计算价格… ')+iso(Math.round(p*100)+'%');
+const failed=(text,run)=>note(text,tl('حاول مرة ثانية','Try again','Reintentar','重试'),run);
+
+function draw(w,name,mine,viewer){
+ head();
+ el('div',price(w.full),box,'fw-big');
+ el('div',tl(games(w.sold)+' بالسعر الكامل اليوم',games(w.sold)+' at full price today',games(w.sold)+' a precio completo hoy',games(w.sold)+'，按今日原价计算'),box,'fw-soft');
+ const stats=el('div','',box,'fw-stats'),stat=(a,b)=>{const d=el('div','',stats);el('small',a,d);el('b',b,d)};
+ stat(tl('بتخفيضات اليوم','With today\'s discounts','Con los descuentos de hoy','按今日折扣'),price(w.now));
+ if(w.minutes){
+  stat(tl('ما انفتحت أبدًا','Never opened','Sin abrir nunca','从未打开')+' · '+games(w.shut),price(w.shutFull));
+  stat(tl('وقت اللعب','Time played','Tiempo jugado','游戏时长'),hours(w.minutes));
+ }
+ const pair=el('div','',box,'fw-pair'),show=(g,a,b)=>{if(!g)return;const d=el('a','',pair);d.href='https://store.steampowered.com/app/'+g.id+'/';if(g.img){const i=el('img','',d);i.alt='';i.src=g.img}const s=el('span','',d);el('small',a,s);el('b',g.name,s).dir='auto';el('small',b,s)};
+ show(w.dear,tl('الأغلى','Worth the most','El más caro','最贵'),price(w.dear?.was||0));
+ show(w.played,tl('الأكثر لعبًا','Played the most','El más jugado','玩得最久'),hours(w.played?.min||0));
+ const table=el('div','',box),buttons=el('div','',box,'fw-do');
+ if(viewer&&!mine){
+  const text=tl('قارنه بحسابي','Compare with mine','Comparar con la mía','与我的账户比较'),b=el('button',text,buttons,'fw-main');b.type='button';b.setAttribute('aria-expanded','false');
+  let own;
+  b.onclick=async()=>{
+   if(table.childElementCount){table.replaceChildren();b.textContent=text;b.setAttribute('aria-expanded','false');return}
+   b.disabled=true;
+   try{
+    if(!own){const list=await library(viewer);if(!list.length)throw Error();own=await worth(list,p=>{b.textContent=percent(p)})}
+    versus(table,own,w,name);b.textContent=tl('إخفاء المقارنة','Hide comparison','Ocultar comparación','隐藏比较');b.setAttribute('aria-expanded','true');
+   }catch{el('div',tl('ما قدرنا نحسب حسابك. جرّب بعد دقيقة.','Could not work out your account. Try again in a minute.','No se pudo calcular tu cuenta. Prueba en un minuto.','无法计算你的账户，请稍后再试。'),table,'fw-both');setTimeout(()=>table.replaceChildren(),6000);b.textContent=text}
+   b.disabled=false;
+  };
+ }
+ const s=el('button',tl('شاركه كصورة','Share as picture','Compartir como imagen','分享为图片'),buttons);s.type='button';s.onclick=()=>share(w,name);
+ const gone=w.n-w.sold-w.free,left=[gone&&tl(games(gone)+' بدون سعر الحين',games(gone)+' without a price now',games(gone)+' sin precio ahora',games(gone)+'目前没有售价'),w.free&&tl(games(w.free)+' مجانية',count(w.free)+' free '+(w.free===1?'game':'games'),games(w.free)+' gratis',games(w.free)+'为免费游戏')].filter(Boolean);
+ el('div',tl('أسعار متجر Steam اليوم بعد التحويل، مو المبلغ المدفوع.','Steam store prices today, converted. Not what was paid.','Precios de hoy en Steam, convertidos. No es lo que se pagó.','按 Steam 商店今日价格换算，并非实际支付金额。')+(left.length?' '+tl('ما انحسبت: ','Not counted: ','Sin contar: ','未计入：')+left.join(tl('، ',', ',', ','、')):''),box,'fw-note');
+}
+function versus(to,a,b,name){
+ const t=el('table','',to),h=el('tr','',el('thead','',t)),body=el('tbody','',t);
+ el('th','',h);for(const x of [tl('أنت','You','Tú','你'),iso(name)])el('th',x,h).scope='col';
+ const row=(x,...v)=>{const r=el('tr','',body);el('th',x,r).scope='row';for(const c of v)el('td',c,r)};
+ row(tl('القيمة','Value','Valor','价值'),price(a.full),price(b.full));
+ row(tl('الألعاب','Games','Juegos','游戏'),count(a.n),count(b.n));
+ if(a.minutes&&b.minutes){row(tl('ما انفتحت','Never opened','Sin abrir','从未打开'),count(a.shut),count(b.shut));row(tl('وقت اللعب','Time played','Tiempo jugado','游戏时长'),hours(a.minutes),hours(b.minutes))}
+ const both=[...a.ids].filter(id=>b.ids.has(id)).length;
+ el('div',both?tl('عندكم '+games(both)+' مشتركة','You both own '+games(both),'Ambos tenéis '+games(both),'你们共同拥有 '+games(both)):tl('ما عندكم ألعاب مشتركة','You own no games in common','No tenéis juegos en común','你们没有共同的游戏'),to,'fw-both');
+}
+const loadImage=src=>new Promise((ok,no)=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>ok(i);i.onerror=no;i.src=src});
+// Art links for these games, asked once per game
+async function arts(gs){
+ const need=gs.filter(g=>!g.art);if(!need.length)return;
+ const got=new Map((await items(need.map(g=>g.id),true)).map(x=>[x.appid,x.assets||{}]));
+ for(const g of need){
+  const a=got.get(g.id)||{},url=(...k)=>{const f=k.map(k=>a[k]).find(Boolean);return a.asset_url_format&&f?'https://shared.fastly.steamstatic.com/store_item_assets/'+a.asset_url_format.replace('${FILENAME}',()=>f):''};
+  g.art={hero:url('library_hero_2x','library_hero','main_capsule','header'),cover:url('library_capsule_2x','library_capsule'),thumb:url('header')};
+ }
+}
+// Where to cut the wide art: the cut with the most detail on the right, away from the text
+function focus(img){
+ const w=Math.round(img.naturalWidth/img.naturalHeight*60),win=Math.round(1200/630*60);if(w<=win)return .5;
+ const c=document.createElement('canvas');c.width=w;c.height=60;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,w,60);
+ const d=g.getImageData(0,0,w,60).data,col=new Float64Array(w);
+ for(let y=0;y<60;y++)for(let x=1;x<w;x++){const i=(y*w+x)*4;col[x]+=Math.abs(d[i]-d[i-4])+Math.abs(d[i+1]-d[i-3])+Math.abs(d[i+2]-d[i-2])}
+ let best=-1,at=0;
+ for(let s=0;s<=w-win;s++){let n=0;for(let j=0;j<win;j++)n+=col[s+j]*Math.max(0,j/win-.4);if(n>best){best=n;at=s}}
+ return at/(w-win);
+}
+function picture(c,w,name,s){
+ const g=c.getContext('2d'),W=1200,H=630,M=60,ar=lang==='ar',grid=s.look==='grid',rtl=ar&&grid,at=rtl?W-M:M,x=n=>rtl?W-n:n; // Game art keeps its people on the right, so the text over it is on the left in every language
+ const fill=(i,l,t,w,h,pos)=>{const k=Math.max(w/i.naturalWidth,h/i.naturalHeight),iw=w/k,ih=h/k;g.drawImage(i,(i.naturalWidth-iw)*pos,(i.naturalHeight-ih)/2,iw,ih,l,t,w,h)};
+ const text=(t,left,y,size,color,weight=600,max=W-2*M)=>{g.direction=ar?'rtl':'ltr';g.textAlign=rtl?'right':'left';g.fillStyle=color;for(let s=size;;s-=2){g.font=weight+' '+s+'px "Motiva Sans","Segoe UI",Arial,sans-serif';if(s<=18||g.measureText(t).width<=max)break}g.fillText(t,left,y,max)};
+ const logo=(left,y)=>{g.save();g.translate(left,y);g.scale(.72,.72);g.fillStyle='#fff';g.fill(new Path2D('M0 0H30L38 8H9V42H0V0Z'));g.fillStyle='#5B8BB4';g.fill(new Path2D('M13 18H34V26H20L13 18Z'));g.restore();g.direction='ltr';g.textAlign='left';g.fillStyle='#fff';g.font='700 28px "Motiva Sans","Segoe UI",Arial,sans-serif';g.fillText('Farq',left+37,y+25)};
+ g.imageSmoothingQuality='high';g.fillStyle='#0B0E12';g.fillRect(0,0,W,H);
+ const room=grid?560:690,who=tl('حساب '+iso(name)+' في Steam',iso(name)+"'s Steam account",'Cuenta de Steam de '+iso(name),iso(name)+' 的 Steam 账户'),sold=tl(games(w.sold)+' بالسعر الكامل اليوم',games(w.sold)+' at full price today',games(w.sold)+' a precio completo hoy',games(w.sold)+'，按今日原价计算');
+ if(grid){
+  const n=s.covers.length,cols=n>=6?3:n>=4?2:n,rows=n>=4?2:1,cw=(536-4*(cols-1))/cols,ch=(H-4*(rows-1))/rows;
+  s.covers.slice(0,cols*rows).forEach((i,k)=>{const l=664+k%cols*(cw+4);fill(i,rtl?W-l-cw:l,Math.floor(k/cols)*(ch+4),cw,ch,.5)});
+  text(who,at,84,30,'#fff',600,room);text(price(w.full),at,268,136,'#fff',700,room);text(sold,at,326,28,'#a9b9c8',400,room);
+  if(w.minutes)[[hours(w.minutes),tl('وقت اللعب','Time played','Tiempo jugado','游戏时长')],[count(w.shut),tl('ما انفتحت أبدًا','Never opened','Sin abrir nunca','从未打开')]].forEach(([a,b],i)=>{text(a,x(M+i*260),442,42,'#fff',700,240);text(b,x(M+i*260),480,24,'#a9b9c8',400,240)});
+  logo(rtl?W-M-98:M,546);return;
+ }
+ if(s.hero){
+  fill(s.hero,0,0,W,H,s.at);
+  const d=g.createLinearGradient(0,0,W,0);d.addColorStop(0,'#0B0E12');d.addColorStop(.34,'#0B0E12E8');d.addColorStop(.74,'#0B0E1200');g.fillStyle=d;g.fillRect(0,0,W,H);
+ }
+ text(who,at,90,30,'#fff',600,room);text(price(w.full),at,312,150,'#fff',700,room);text(sold,at,384,32,'#c9d6e2',400,room);
+ if(w.minutes){
+  const parts=tl([0,hours(w.minutes),' لعب، ',games(w.shut),' ما انفتحت'],[0,hours(w.minutes),' played, ',games(w.shut),' never opened'],[0,hours(w.minutes),' jugadas, ',games(w.shut),' sin abrir'],['已玩 ',hours(w.minutes),'，',games(w.shut),'从未打开']);
+  let p=at;(ar?parts.map((t,i)=>[t,i]).reverse():parts.map((t,i)=>[t,i])).forEach(([t,i])=>{if(!t)return;text(t,p,546,27,i%2?'#fff':'#c9d6e2',i%2?700:400);p+=g.measureText(t).width});
+ }
+ g.save();g.shadowColor='#000';g.shadowBlur=10;logo(W-M-98,546);g.restore();
+}
+function share(w,name){
+ const d=el('dialog','',box),tabs=el('div','',d,'fw-do'),c=el('canvas','',d),s={look:'hero',covers:[],hero:null,at:.5};
+ d.setAttribute('aria-label',title);c.width=1200;c.height=630;c.setAttribute('role','img');c.setAttribute('aria-label',title+' '+price(w.full));
+ const say=el('div','',d,'fw-note');say.setAttribute('role','status');
+ const paint=()=>picture(c,w,name,s),none=tl('ما قدرنا نحمّل الصورة. جرّب لعبة ثانية.','Could not load the art. Try another game.','No se pudo cargar la imagen. Prueba otro juego.','无法加载图片，请换一款游戏。');
+ // Background: any game in the list
+ const choose=el('div','',d,'fw-choose'),move=el('label',tl('حرّك الخلفية','Move the background','Mover el fondo','移动背景'),choose),slide=el('input','',move),find=el('input','',choose),list=el('div','',choose,'fw-list');
+ slide.type='range';slide.max=1;slide.step=.01;slide.dir='ltr';slide.oninput=()=>{s.at=Number(slide.value);paint()};move.hidden=true;
+ find.type='search';find.placeholder=tl('اختر أي لعبة خلفية','Pick any game as the background','Elige cualquier juego de fondo','选择任意游戏作为背景');find.setAttribute('aria-label',find.placeholder);
+ let game,ready,found=w.list,shown=0,wait;
+ const mark=()=>{for(const b of list.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.game===game))};
+ const pick=g=>{
+  game=g;mark();say.textContent='';
+  return ready=(async()=>{
+   let img=null;try{await arts([g]);img=await loadImage(g.art.hero)}catch{}
+   if(game!==g)return;
+   if(!img){say.textContent=none;return}
+   s.hero=img;s.at=focus(img);slide.value=s.at;move.hidden=img.naturalWidth/img.naturalHeight<1.95;paint();
+  })();
+ };
+ const more=()=>{
+  const part=found.slice(shown,shown+24);shown+=part.length;
+  const tiles=part.map(g=>{const b=el('button',g.name,list);b.type='button';b.game=g;b.title=g.name;b.setAttribute('aria-label',g.name);b.onclick=()=>pick(g);return b});
+  mark();
+  arts(part).then(()=>{for(const b of tiles)if(b.game.art.thumb){const i=new Image();i.alt='';i.crossOrigin='anonymous';i.onload=()=>b.replaceChildren(i);i.src=b.game.art.thumb}}).catch(()=>{});
+ };
+ list.onscroll=()=>{if(shown<found.length&&list.scrollTop+list.clientHeight>list.scrollHeight-80)more()};
+ find.oninput=()=>{clearTimeout(wait);wait=setTimeout(()=>{const q=find.value.trim().toLowerCase();found=w.list.filter(g=>g.name.toLowerCase().includes(q));shown=0;list.replaceChildren();if(found.length)more();else el('div',tl('ما فيه لعبة بهذا الاسم','No game by that name','Ningún juego con ese nombre','没有这个名称的游戏'),list,'fw-soft')},200)};
+ const looks=[['hero',tl('خلفية لعبة','Game background','Fondo de un juego','游戏背景')],['grid',tl('أغلفة الألعاب','Game covers','Portadas','游戏封面')]].map(([k,t])=>{const b=el('button',t,tabs);b.type='button';b.onclick=()=>{s.look=k;choose.hidden=k==='grid';for(const o of looks)o.setAttribute('aria-pressed',String(o===b));say.textContent='';paint()};b.setAttribute('aria-pressed',String(k==='hero'));return b});
+ const bar=el('div','',d,'fw-do fw-end'),blob=async()=>{await ready;return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(),'image/png'))};
+ const copy=el('button',tl('نسخ الصورة','Copy picture','Copiar imagen','复制图片'),bar,'fw-main'),save=el('button',tl('حفظ','Save','Guardar','保存'),bar),x=el('button',tl('إغلاق','Close','Cerrar','关闭'),bar);
+ for(const b of [copy,save,x])b.type='button';
+ copy.onclick=async()=>{const was=copy.textContent;try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob()})]);copy.textContent=tl('تم النسخ','Copied','Copiado','已复制')}catch{copy.textContent=tl('تعذّر النسخ','Could not copy','No se pudo copiar','复制失败')}setTimeout(()=>{copy.textContent=was},2000)};
+ save.onclick=async()=>{const a=document.createElement('a');a.download='farq-account-value.png';a.href=URL.createObjectURL(await blob());a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)};
+ x.onclick=()=>d.close();d.onclose=()=>{clearTimeout(wait);d.remove()};
+ d.onpointerdown=e=>{const r=d.getBoundingClientRect();if(e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))d.close()};
+ paint();d.showModal();more();
+ // What Farq picks by itself skips private and adult games. The user may still pick one
+ const auto=w.list.filter(g=>!g.hide).slice(0,24);
+ ready=(async()=>{
+  try{await arts(auto)}catch{say.textContent=none;return}
+  const first=auto.find(g=>g.art.hero);
+  const covers=Promise.all(auto.filter(g=>g.art.cover).slice(0,9).map(g=>loadImage(g.art.cover).catch(()=>null))).then(a=>{s.covers=a.filter(Boolean).slice(0,6);paint()});
+  await Promise.all([covers,first&&!game&&pick(first)]);
+ })();
+}
+
+async function start(id,name,viewer){
+ let list;
+ const mount=()=>{if(!box.isConnected){document.head.append(css);document.querySelector('.profile_leftcol').prepend(box)}};
+ // Somebody else's page may be closed to this viewer. Your own opens, so a failure there is said
+ try{list=await library(id)}catch{
+  if(id===viewer){mount();failed(tl('ما قدرنا نقرأ ألعابك من Steam. يمكن Steam غيّر الصفحة.','Could not read your games from Steam. Steam may have changed the page.','No se pudieron leer tus juegos. Puede que Steam haya cambiado la página.','无法从 Steam 读取你的游戏，Steam 可能已更改页面。'),()=>{note(percent(0));start(id,name,viewer).catch(()=>{})})}
+  return;
+ }
+ // A private list, or nothing in it
+ if(!list.length){box.remove();return}
+ const run=async()=>{
+  note(percent(0));
+  const line=box.querySelector('.fw-soft');
+  try{
+   const w=await worth(list,p=>{line.textContent=percent(p)});
+   if(!w.sold){box.remove();return}
+   const pics=new Map((await items([...new Set([w.dear,w.played].filter(Boolean).map(g=>g.id))],true).catch(()=>[])).map(x=>[x.appid,x]));
+   for(const g of [w.dear,w.played]){const x=g&&pics.get(g.id),a=x?.assets;if(a?.asset_url_format&&a.header)g.img='https://shared.fastly.steamstatic.com/store_item_assets/'+a.asset_url_format.replace('${FILENAME}',()=>a.header);if(x?.name)g.name=x.name}
+   draw(w,name,viewer===id,viewer);
+  }catch{failed(tl('ما قدرنا نجيب كل الأسعار.','Could not get all the prices.','No se pudieron obtener todos los precios.','无法获取全部价格。'),run)}
+ };
+ mount();
+ // A very big library takes many requests, so it waits for a click
+ if(list.length>SMALL)note(games(list.length),tl('احسب القيمة','Work out the value','Calcular el valor','计算价值'),run);else await run();
+}
+// A short queue shared by the inventory and price worksheet. Never send a listing request.
+async function marketQuotes(rows,code,currency,net,show,active){
+ const controller=new AbortController();
+ window.addEventListener('pagehide',()=>controller.abort(),{once:true});
+ const key=r=>(r.app||'753')+'/'+(r.hash||r.name);
+ const pending=[],save=[];
+ const flush=async()=>{
+  if(!save.length)return;
+  await ask('ProfileLook',{quoteCode:code,quotes:save.splice(0,100)}).catch(()=>{});
+ };
+ for(let i=0;i<rows.length;i+=100){
+  const group=rows.slice(i,i+100);
+  const data=await ask('ProfileLook',{quoteCode:code,keys:group.map(key)}).catch(()=>null);
+  for(const row of group){
+   const q=data?.quotes?.[key(row)];
+   if(q?.ask>0)show(row,q);
+   else pending.push(row);
+  }
+ }
+ let cursor=0,stop=false;
+ async function worker(){
+  while(cursor<pending.length&&!stop&&!controller.signal.aborted){
+   if(!active())return;
+   const r=pending[cursor++];
+   let q={};
+   try{
+    const url='/market/listings/'+(r.app||'753')+'/'+encodeURIComponent(r.hash||r.name);
+    const res=await fetch(url,{redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8500)])});
+    if(res.status===429||res.status===403)stop=true;
+    if(!res.ok)throw Error();
+    const match=(await res.text()).match(/\{\\"amtMaxBuyOrder\\":[^{}]{1,250000}?\}/);
+    if(!match)throw Error();
+    const b=JSON.parse(JSON.parse('"'+match[0]+'"'));
+    if(b.eCurrency!==currency)throw Error();
+    const bid=b.amtMaxBuyOrder,askPrice=b.amtMinSellOrder;
+    q={key:key(r),card:r.card===true&&!r.foil,bid,ask:askPrice,net:askPrice>0?net(askPrice):0,depth:b.rgCompactBuyOrders?.[0]===bid?b.rgCompactBuyOrders[1]:0};
+    if(q.net>0)save.push(q);
+   }catch{}
+   show(r,q);
+   if(save.length>=10)await flush();
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(4,pending.length)},worker));
+ if(stop)for(const r of pending.slice(cursor))show(r,{});
+ await flush();
+}
+
+// A price worksheet for Farq links only. Steam owns the final review and all listings.
+async function saleSheet(){
+ if(location.pathname.replace(/\/$/,'')!=='/market/multisell'||location.hash!=='#farq-cards')return;
+ const params=new URLSearchParams(location.search);
+ if(params.get('appid')!=='753'||params.get('contextid')!=='6')return;
+ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ for(let i=0;i<80&&(!document.querySelector('#sell_'+window.g_rgItemNameIds?.[0]+'_qty_owned')?.textContent.trim()||!document.querySelector('.market_multi_table')?.getClientRects().length);i++)await sleep(250);
+ const wallet=window.g_rgWalletInfo,ids=window.g_rgItemNameIds,names=window.g_rgMarketHashNames;
+ if(!wallet||!ids?.length||ids.length>100||!names||typeof window.GetItemPriceFromTotal!=='function'||typeof window.GetTotalWithFees!=='function')return;
+ const currency=Number(wallet.wallet_currency),code=GetCurrencyCode(currency);
+ const fmt=n=>Number.isSafeInteger(n)&&n>0?iso(v_currencyformat(n,code)):'—';
+ const fee=Number(wallet.wallet_publisher_fee_percent_default??.1),steamFee=Number(wallet.wallet_fee_percent??.05);
+ function customPrice(input){
+  const raw=input.value.trim();
+  if(!raw||raw.length>32)return 0;
+  const p=GetPriceValueAsInt(raw);
+  if(!Number.isSafeInteger(p)||p<=0)return 0;
+  if(raw===v_currencyformat(p,code).trim())return p;
+  if(!/^\d+(?:[.,]\d{1,2})?$/.test(raw))return 0;
+  return Math.round(Number(raw.replace(',','.'))*100)===p?p:0;
+ }
+ const received=p=>GetItemPriceFromTotal(p,wallet);
+ const total=n=>GetTotalWithFees(n,fee,steamFee,wallet);
+ const field=(id,key)=>document.getElementById('sell_'+id+'_'+key);
+ const requested=new Set(params.getAll('items[]'));
+ const rows=[],quantities=new Map();
+ for(let i=0;i<ids.length;i++){
+  const id=ids[i],name=names[i],qty=field(id,'qty'),paid=field(id,'price_paid'),recv=field(id,'price_recv');
+  if(!qty||!paid||!recv||!requested.has(name)||!/^\d+-.+/.test(name))return;
+  quantities.set(qty,qty.value);
+  if(!Number(qty.value))continue;
+  const tr=paid.closest('tr');
+  if(!tr||!Number.isSafeInteger(+qty.value)||+qty.value<1||+qty.value>Number(field(id,'qty_owned')?.textContent))return;
+  const desc=window.g_rgAssets?.[753]?.[6]?.[tr.dataset.assetid]?.description;
+  if(desc?.market_hash_name&&desc.market_hash_name!==name)return;
+  const tags=desc?.tags||[];
+  const card=tags.some(t=>t.internal_name==='item_class_2')&&!tags.some(t=>t.internal_name==='cardborder_1');
+  rows.push({name,card,qty,paid,recv,tr,n:+qty.value,custom:paid.value,desc});
+ }
+ if(!rows.length)return;
+ const table=rows[0].tr.closest('table');
+ if(!table||document.getElementById('farq-sale'))return;
+ const root=el('section','');root.id='farq-sale';root.dir=lang==='ar'?'rtl':'ltr';
+ const css=el('style','',root);
+ css.textContent=`
+ #farq-sale{background:#0b0e12;color:#eaf0f5;font:14px/1.45 "Segoe UI",Arial,sans-serif;text-align:start;margin:0 0 24px;padding:20px;border-radius:5px;font-variant-numeric:tabular-nums}
+ #farq-sale *{box-sizing:border-box}#farq-sale .brand{color:#8cc8f0;font-weight:700}#farq-sale h2{font:700 25px/1.4 "Segoe UI",Arial;color:white;margin:4px 0 14px;text-transform:none;letter-spacing:0}
+ #farq-sale nav,#farq-sale footer,#farq-sale .summary,#farq-sale .card{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+ #farq-sale nav{background:#18212b;border-radius:6px;padding:4px;gap:4px}
+ #farq-sale button{font:600 14px "Segoe UI",Arial;color:#dce7ef;background:transparent;border:0;border-radius:4px;cursor:pointer;padding:11px;flex:1}
+ #farq-sale button:hover{background:#283946}#farq-sale button[aria-pressed=true],#farq-sale .review{background:#5b8bb4;color:#060b10}
+ #farq-sale button:disabled{opacity:.5;cursor:default}#farq-sale .hint,#farq-sale small{display:block;color:#b2c1cf;font-size:13px;margin:8px 0}
+ #farq-sale .grid{display:grid;grid-template-columns:minmax(140px,1fr) 9% 16% 16% 20%;align-items:center;text-align:end;padding:10px 0;border-bottom:1px solid #26313b}
+ #farq-sale .grid>:first-child{text-align:start;overflow-wrap:anywhere}#farq-sale .card{flex-wrap:nowrap}#farq-sale img{width:44px;height:54px;object-fit:contain}
+ #farq-sale .head{color:#aebdca;font-size:12px}#farq-sale .amount{color:#8cc8f0;font-weight:700}#farq-sale input{width:calc(100% - 12px);max-width:135px;padding:7px;background:#18212b;color:white;border:1px solid #5b8bb4;text-align:end;border-radius:4px}
+ #farq-sale .summary,#farq-sale footer{justify-content:space-between;margin-top:16px}#farq-sale .summary{border-inline-start:3px solid #5b8bb4;padding-inline:14px}
+ #farq-sale strong{font-size:26px;color:white}#farq-sale .review{flex:none}#farq-sale .list{max-height:420px;overflow:auto;scrollbar-gutter:stable}
+ #farq-sale .warning{color:#f3c58d}#farq-sale input[aria-invalid=true]{border-color:#f3c58d}
+ @media(max-width:650px){#farq-sale{padding:10px}#farq-sale .grid{grid-template-columns:1fr 14% 33%}#farq-sale .grid>:nth-child(3),#farq-sale .grid>:nth-child(4){display:none}#farq-sale img{width:30px}#farq-sale button{font-size:12px;padding:9px 5px}}
+ `;
+ el('div','Farq   /   Steam Community Market',root,'brand');
+ el('h2',tl('بيع البطاقات','Sell trading cards','Vender cromos','出售集换式卡牌'),root);
+ const nav=el('nav','',root),hint=el('div','',root,'hint');
+ const list=el('div','',root,'list'),head=el('div','',list,'grid head');
+ for(const label of [tl('البطاقة','Card','Cromo','卡牌'),tl('العدد','Qty','Cant.','数量'),tl('أعلى طلب','Top bid','Mejor oferta','最高求购'),tl('أقل عرض','Lowest ask','Precio mínimo','最低售价'),tl('يدفع المشتري للبطاقة','Buyer pays per card','Precio por cromo','买家单价')])el('span',label,head);
+ for(const row of rows){
+  const line=el('div','',list,'grid'),card=el('div','',line,'card'),src=row.tr.querySelector('img')?.src;
+  if(src?.startsWith('https://')){const img=el('img','',card);img.alt='';img.src=src}
+  const title=row.desc?.name||row.name.replace(/^\d+-/,'');
+  const label=el('div',title,card);if(row.desc?.type)el('small',row.desc.type,label);
+  el('span',String(row.n),line);row.bidEl=el('span','…',line);row.askEl=el('span','…',line);
+  const cell=el('div','',line,'amount');row.value=el('span','',cell);
+  const input=row.input=el('input','',cell);input.dir='ltr';input.value=row.custom;input.inputMode='decimal';input.setAttribute('aria-label',title+' '+code);input.oninput=()=>{row.changed=true;draw()};
+ }
+ const summary=el('div','',root,'summary'),left=el('div','',summary);
+ el('small',tl('الصافي المتوقع','Estimated payout','Neto estimado','预计收入')+' · '+rows.reduce((n,r)=>n+r.n,0)+' '+tl('بطاقة','cards','cromos','张卡牌'),left);
+ const net=el('strong','',left),right=el('div','',summary),gross=el('div','',right),fees=el('div','',right);
+ const status=el('div','',root,'warning');status.setAttribute('role','status');
+ const mix=el('button',tl('استخدم سعر السوق للبطاقات المحددة فقط','Use market price for highlighted cards only','Usar precio de mercado solo para los cromos marcados','仅对标记卡牌使用市场价'),root,'review');
+ mix.type='button';
+ mix.onclick=()=>{
+  for(const r of rows)r.input.value=v_currencyformat(r.valid?r.bid:r.ask,code);
+  mode=2;draw();
+ };
+ const footer=el('footer','',root);
+ el('small',tl('راجع الأسعار وأكّد البيع بنفسك في Steam.','Review prices and confirm on Steam.','Revisa los precios y confirma en Steam.','在 Steam 上核对价格并确认。'),footer);
+ const review=el('button',tl('مراجعة في Steam','Review on Steam','Revisar en Steam','在 Steam 上查看'),footer,'review');review.type='button';
+ let mode=0,pending=rows.length;
+ const tabs=[tl('بيع سريع','Quick sell','Venta rápida','快速出售'),tl('سعر السوق','Market price','Precio de mercado','市场价'),tl('سعر مخصص','Custom','Personalizado','自定义')].map((t,i)=>{
+  const btn=el('button',t,nav);btn.type='button';btn.onclick=()=>{
+   if(i===2&&mode!==2)for(const r of rows){
+    if(!r.changed){
+     const seed=r.valid?r.price:validPrice(r.ask)?r.ask:0;
+     if(seed)r.input.value=v_currencyformat(seed,code);
+    }
+   }
+   mode=i;draw();
+  };return btn;
+ });
+ function validPrice(p){
+  if(!Number.isSafeInteger(p)||p<=0)return false;
+  const n=received(p);
+  return Number.isSafeInteger(n)&&n>0&&total(n)===p&&GetPriceValueAsInt(v_currencyformat(p,code))===p;
+ }
+ function draw(){
+  tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(mode===i)));
+  hint.textContent=[
+   tl('أعلى طلب شراء متاح. الطلبات تتغير وقد لا تكفي لكل النسخ.','Match the highest buy order. Demand may change or cover only some copies.','Iguala la mejor oferta de compra. Puede que no cubra todas las copias.','匹配最高求购价。订单可能变化或数量不足。'),
+   tl('أقل سعر معروض للبيع. قد تنتظر مشتري.','Match the lowest listing. You may have to wait for a buyer.','Iguala el precio mínimo. Puede tardar en venderse.','匹配最低售价，可能需要等待买家。'),
+   tl('سعر البطاقة الواحدة بعملة','Enter the buyer’s price per card in','Precio por cromo en','输入买家单价')+' '+code
+  ][mode];
+  let sum=0,payout=0,ok=true,thin=false;
+  for(const r of rows){
+   const p=mode===0?r.bid:mode===1?r.ask:customPrice(r.input);
+   const n=Number.isSafeInteger(p)&&p>0?received(p):0;
+   const valid=r.valid=validPrice(p);
+   r.value.classList.toggle('warning',!valid);
+   r.input.hidden=mode!==2;r.value.hidden=mode===2;r.value.textContent=(valid?'':'⚠ ')+fmt(p);
+   r.input.setAttribute('aria-invalid',String(!valid));
+   if(!valid)ok=false;
+   if(mode===0&&r.depth<r.n)thin=true;
+   r.price=p;r.net=n;sum+=p*r.n;payout+=n*r.n;
+  }
+  mix.hidden=mode!==0||!!pending||ok||!rows.every(r=>r.valid||validPrice(r.ask));
+  review.disabled=!ok;
+  net.textContent=ok?fmt(payout):'—';
+  gross.textContent=tl('الإجمالي','Buyer total','Total','买家总计')+'  '+(ok?fmt(sum):'—');
+  fees.textContent=tl('رسوم Steam واللعبة','Steam & game fees','Comisiones','手续费')+'  '+(ok?fmt(sum-payout):'—');
+  status.textContent=mode!==2&&pending?tl('جارٍ تحميل الأسعار','Loading prices','Cargando precios','正在加载')+' · '+(rows.length-pending)+' / '+rows.length:
+   !ok?mode===2?tl('تحقق من الأسعار المحددة.','Check the highlighted prices.','Revisa los precios marcados.','请检查标出的价格。'):tl('بعض الأسعار غير متاحة. اختر سعر مخصص أو راجع نموذج Steam.','Some prices are unavailable. Use Custom or the Steam form below.','Faltan precios. Usa Personalizado o el formulario de Steam.','部分价格不可用。请自定义或使用下方的 Steam 表单。'):
+   thin?tl('أعلى طلب ما يغطي كل النسخ.','Not enough buyers for every copy at the top bid.','La mejor oferta no cubre todas las copias.','最高求购价无法覆盖全部数量。'):'';
+ }
+ review.onclick=()=>{
+  draw();if(review.disabled)return;
+  const before=rows.map(r=>[r.paid.value,r.recv.value]);
+  try{
+   if(rows.some(r=>!r.paid.isConnected||r.paid.disabled||r.recv.disabled||Number(r.qty.value)!==r.n)||[...quantities].some(([q,v])=>q.value!==v))throw Error();
+   for(const r of rows){
+    r.paid.value=v_currencyformat(r.price,code);
+    r.paid.dispatchEvent(new KeyboardEvent('keyup',{bubbles:true}));
+    if(GetPriceValueAsInt(r.recv.value)!==r.net||GetPriceValueAsInt(r.paid.value)!==r.price)throw Error();
+   }
+   table.scrollIntoView({block:'start'});
+  }catch{
+   rows.forEach((r,i)=>{[r.paid.value,r.recv.value]=before[i]});
+   window.UpdateOrderTotal?.();
+   status.textContent=tl('راجع الكميات والأسعار في Steam.','Check quantities and prices in the Steam form.','Revisa cantidades y precios en Steam.','请在 Steam 表单中核对数量和价格。');
+  }
+ };
+ draw();table.before(root);
+ await marketQuotes(rows,code,currency,received,(r,q)=>{
+  r.bid=q.bid;r.ask=q.ask;r.depth=q.depth||0;
+  r.bidEl.textContent=fmt(r.bid);r.askEl.textContent=fmt(r.ask);
+  pending--;draw();
+ },()=>root.isConnected);
+}
+
+// Farq inventory is opened explicitly. Inventory, selection and quotes live only in this page.
+async function inventoryPanel(viewer){
+ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ const mine=()=>/^7656\d{13}$/.test(viewer)&&String(window.g_ActiveUser?.GetSteamId?.()||window.UserYou?.strSteamId)===viewer&&String(window.g_steamID)===viewer;
+ for(let i=0;i<40&&!mine();i++)await wait(250);
+ const anchor=document.querySelector('#games_list_tabs,.games_list_tabs_ctn,#inventory_pagecontrols')||document.querySelector('#inventories')?.parentElement;
+ if(!mine()||!anchor||document.querySelector('#farq-inventory'))return;
+ const root=el('section','');root.id='farq-inventory';root.dir=lang==='ar'?'rtl':'ltr';
+ const t=(ar,en,es,zh)=>tl(ar,en,es,zh);
+ const button=(parent,label,click,cls='')=>{const b=el('button',label,parent,cls);b.type='button';b.onclick=click;return b};
+ const title=t('قيمة مخزونك','Inventory value','Valor del inventario','库存价值');
+ const launch=button(root,'Farq   /   '+title,()=>{panel.hidden=!panel.hidden;launch.setAttribute('aria-expanded',String(!panel.hidden));if(!started)load()});
+ launch.setAttribute('aria-expanded','false');
+ const panel=el('div','',root,'iv-panel');panel.hidden=true;
+ el('style',`
+ #farq-inventory{clear:both;margin:14px 0;text-align:start;color:#e5edf6;font:14px/1.45 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+ #farq-inventory *{box-sizing:border-box}#farq-inventory [hidden]{display:none!important}
+ #farq-inventory .iv-panel{background:#0b0e12;border-radius:6px;padding:20px;margin-top:6px}
+ #farq-inventory button,#farq-inventory select,#farq-inventory a{display:inline-block;background:#19232d;border:1px solid #324354;border-radius:5px;padding:8px 12px;font:600 13px "Segoe UI",Arial;color:#deebf6;cursor:pointer;text-decoration:none}
+ #farq-inventory button:hover,#farq-inventory a:hover{border-color:#8dc0e9}#farq-inventory button:disabled{opacity:.45;cursor:default}
+ #farq-inventory button.on,#farq-inventory .primary{background:#83b6df;color:#07121c}
+ #farq-inventory .bar,#farq-inventory nav,#farq-inventory .group,#farq-inventory .metrics{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+ #farq-inventory .bar,#farq-inventory .metrics{justify-content:space-between;margin:12px 0}
+ #farq-inventory .metrics strong{display:block;font-size:25px;color:white}#farq-inventory .metrics>div:nth-child(2) strong{color:#8dc0e9}
+ #farq-inventory small{display:block;color:#aec0d1;font-size:12px}#farq-inventory nav{border-bottom:1px solid #28323c}
+ #farq-inventory nav button,#farq-inventory .row button,#farq-inventory .row a{background:none;border:0;color:#9ecdf4;padding:8px 3px}
+ #farq-inventory nav button.on{background:none;border-bottom:2px solid #83b6df;color:#9ecdf4}
+ #farq-inventory .gap{background:#152331;border-inline-start:3px solid #5b8bb4;padding:14px}
+ #farq-inventory .list{max-height:475px;overflow:auto}
+ #farq-inventory .row{display:grid;grid-template-columns:30px minmax(140px,1fr) 9% 15% 15% 14%;padding:8px 6px;align-items:center;text-align:end;border-bottom:1px solid #202a33;min-width:520px}
+ #farq-inventory .row>:nth-child(2){text-align:start;flex-wrap:nowrap;overflow-wrap:anywhere}#farq-inventory .selected{background:#12202c}
+ #farq-inventory img{width:40px;height:48px;object-fit:contain}#farq-inventory input{accent-color:#89b9de;width:16px;height:16px;cursor:pointer}
+ #farq-inventory .head{position:sticky;top:0;background:#0b0e12;color:#aec0d1;font-size:12px}
+ #farq-inventory .notice{color:#f3ca93;margin-block:8px}#farq-inventory .bar b{font-size:16px}
+ @media(max-width:640px){#farq-inventory .iv-panel{padding:10px}#farq-inventory .row{min-width:0;grid-template-columns:22px 1fr 10% 22% 18%;font-size:12px}#farq-inventory .row>:nth-child(4),#farq-inventory img{display:none}#farq-inventory .row button{font-size:11px}#farq-inventory .metrics strong{font-size:19px}}
+ `,root);
+ anchor.before(root);
+ const wallet=window.g_rgWalletInfo,currency=Number(wallet?.wallet_currency||steamIds.indexOf(look.cur)+1),code=steamIds[currency-1];
+ if(!code||!codes.includes(code)){root.remove();return}
+ let unit=code,scale=1,started=false,busy=false,items=[],tab='',dupes=false,partial=false,short=0;
+ const fmt=n=>n==null?'—':iso(withUnit(grouped(n/100*scale,digits(unit)),unit));
+ const tr=t;
+ const progress=el('small','',panel);
+ const metrics=el('div','',panel,'metrics');
+ const gapBox=el('div','',panel,'bar gap');gapBox.hidden=true;
+ const tabs=el('nav','',panel),toolbar=el('div','',panel,'bar');
+ const dup=button(toolbar,tr('المكررات فقط','Duplicates only','Solo duplicados','仅重复物品'),()=>{dupes=!dupes;clear();render()});
+ el('small',tr('اللامعة والغالية محمية','Foils & high-value items protected','Reflectantes y caros protegidos','保护闪卡和高价物品'),toolbar);
+ const notice=el('div','',panel,'notice'),list=el('div','',panel,'list'),foot=el('div','',panel,'bar'),links=el('div','',panel,'group');
+ const clear=()=>{for(const r of items)r.chosen=0;links.replaceChildren();notice.textContent=''};
+ const available=r=>Math.max(0,r.n-(dupes?1:0));
+ const visible=()=>items.filter(r=>(!tab||tab===r.app)&&available(r)>0);
+ const eligible=r=>!r.locked&&r.ask>0&&r.multi;
+ const market=r=>'https://steamcommunity.com/market/listings/'+r.app+'/'+encodeURIComponent(r.hash);
+ const safe=()=>mine();
+ function review(selected){
+  if(!safe())return;
+  links.replaceChildren();
+  const groups=new Map();
+  for(const [r,q] of selected){
+   if(!eligible(r)||!q||q>available(r))return;
+   const key=r.app+'/'+r.ctx;
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push([r,q]);
+  }
+  const batches=[];
+  for(const group of groups.values()){
+   const [first]=group[0],base='https://steamcommunity.com/market/multisell?appid='+first.app+'&contextid='+first.ctx;
+   let url=base,n=0;
+   for(const [r,q] of group){
+    const pair='&items%5B%5D='+encodeURIComponent(r.hash)+'&qty%5B%5D='+q;
+    if(n===100||url.length+pair.length>6900){batches.push(url);url=base;n=0}
+    url+=pair;n++;
+   }
+   if(n)batches.push(url);
+  }
+  batches.forEach((url,i)=>{
+   const a=el('a',tr('مراجعة في Steam','Review on Steam','Revisar en Steam','在 Steam 上查看')+(batches.length>1?' '+(i+1)+'/'+batches.length:''),links,'primary');
+   a.href=url+(url.includes('?appid=753&contextid=6&')?'#farq-cards':'');
+   a.onclick=e=>{if(!safe())e.preventDefault()};
+  });
+  if(batches.length===1)links.firstChild.click();
+  else links.scrollIntoView({block:'nearest'});
+ }
+ function findGap(){
+  clear();tab='';dupes=true;
+  let left=short;
+  const pool=items.filter(r=>eligible(r)&&r.card&&r.fast>0&&r.n>1&&r.depth>0);
+  while(left>0){
+   const choices=pool.filter(r=>r.chosen<Math.min(r.n-1,r.depth));
+   if(!choices.length)break;
+   const fit=choices.filter(r=>r.fast>=left).sort((a,b)=>a.fast-b.fast)[0]||choices.sort((a,b)=>b.fast-a.fast)[0];
+   fit.chosen++;left-=fit.fast;
+  }
+  notice.textContent=left>0?tr('المكررات ما تكفي. باقي ','Duplicates fall short by ','Faltan ','还差 ')+fmt(left):tr('صافي البيع السريع المتوقع ','Estimated quick sell payout ','Neto estimado ','预计收入 ')+fmt(short-left);
+  render();
+ }
+ function render(){
+  const view=visible(),selectable=view.filter(eligible);
+  const sum=(a,k)=>a.reduce((n,r)=>n+(r[k]||0)*available(r),0);
+  dup.classList.toggle('on',dupes);dup.setAttribute('aria-pressed',String(dupes));
+  metrics.replaceChildren();
+  for(const [label,k] of [[tr('قيمة السوق','Market value','Valor de mercado','市场价值'),'ask'],[tr('الصافي · السوق','After fees · Market','Neto · Mercado','市场净额'),'net'],[tr('الصافي · السريع','After fees · Quick sell','Neto · Rápido','快速出售净额'),'fast'],[tr('عناصر قابلة للبيع','Marketable items','Artículos','可出售物品'),'']]){
+   const box=el('div','',metrics);el('small',label,box);
+   const valued=view.filter(r=>r[k]>0);
+   el('strong',k?fmt(valued.length?valued.reduce((n,r)=>n+r[k]*(k==='fast'?Math.min(available(r),r.depth):available(r)),0):null):count(view.reduce((s,r)=>s+available(r),0)),box);
+   if(k&&(valued.length<view.length||k==='fast'&&view.some(r=>r.depth<available(r))))el('small',tr('تقدير جزئي','Partial estimate','Estimación parcial','部分估价'),box);
+  }
+  tabs.replaceChildren();
+  const all=items.filter(r=>available(r)>0);
+  for(const app of ['',...new Set(items.map(r=>r.app))]){
+   const group=all.filter(r=>!app||r.app===app);
+   button(tabs,(app?items.find(r=>r.app===app).game:tr('الكل','All items','Todos','全部'))+'  '+fmt(group.some(r=>r.ask)?sum(group,'ask'):null),()=>{tab=app;clear();render()},tab===app?'on':'');
+  }
+  const scroll=list.scrollTop;list.replaceChildren();
+  const line=el('div','',list,'row head'),check=el('input','',line);check.type='checkbox';check.disabled=!selectable.length;
+  check.setAttribute('aria-label',tr('تحديد الكل','Select all','Seleccionar todo','全选'));
+  check.checked=!!selectable.length&&selectable.every(r=>r.chosen===available(r));check.indeterminate=!check.checked&&selectable.some(r=>r.chosen);
+  check.onchange=()=>{clear();if(check.checked)for(const r of selectable)r.chosen=available(r);render()};
+  for(const label of [tr('العنصر','Item','Artículo','物品'),tr('العدد','Qty','Cant.','数量'),tr('سعر الواحد','Unit price','Unidad','单价'),tr('المجموع','Total','Total','总计'),''])el('span',label,line);
+  view.sort((a,b)=>((b.ask||0)*available(b)-(a.ask||0)*available(a)));
+  for(const r of view){
+   const row=el('div','',list,'row'+(r.chosen?' selected':''));
+   if(!r.ask)el('span',busy?'…':'—',row);
+   else if(r.locked)el('span','🔒',row).title=r.reason;
+   else{
+    const c=el('input','',row);c.type='checkbox';c.checked=r.chosen>0;c.disabled=!eligible(r);c.setAttribute('aria-label',r.name);
+    c.onchange=()=>{links.replaceChildren();notice.textContent='';r.chosen=c.checked?available(r):0;render()};
+   }
+   const name=el('div','',row,'group');
+   if(r.icon){const img=el('img','',name);img.alt='';img.loading='lazy';img.src='https://community.fastly.steamstatic.com/economy/image/'+r.icon+'/96fx96f'}
+   const desc=el('div',r.name,name);el('small',r.type||r.game,desc);
+   if(r.locked&&r.ask)el('small',r.reason,desc);
+   el('span',(r.chosen&&r.chosen!==available(r)?r.chosen+'/':'')+available(r),row);
+   el('span',fmt(r.ask),row);el('b',fmt(r.ask?r.ask*available(r):null),row);
+   if(r.locked&&r.ask)button(row,tr('فتح','Unlock','Liberar','解锁'),()=>{r.locked=false;render()}).disabled=busy;
+   else if(r.multi&&r.ask)button(row,tr('بيع','Sell','Vender','出售'),()=>review([[r,available(r)]])).disabled=false;
+   else el('a',tr('السوق','Market','Mercado','市场'),row).href=market(r);
+  }
+  list.scrollTop=scroll;
+  foot.replaceChildren();
+  const chosen=selectable.filter(r=>r.chosen);
+  const label=el('div','',foot);
+  el('b',count(chosen.reduce((n,r)=>n+r.chosen,0))+tr(' محدد',' selected',' seleccionados',' 已选')+' · '+fmt(chosen.reduce((n,r)=>n+r.chosen*r.ask,0)),label);
+  el('small',tr('قبل الرسوم · التأكيد في Steam','Before fees · Confirm on Steam','Antes de comisiones · Confirma en Steam','手续费前 · 在 Steam 中确认'),label);
+  const actions=el('div','',foot,'group');
+  button(actions,tr('بيع الكل غير المقفل','Sell all unlocked','Vender desbloqueados','出售未锁定物品'),()=>review(selectable.map(r=>[r,available(r)]))).disabled=busy||!selectable.length;
+  button(actions,tr('بيع المحدد','Sell selected','Vender selección','出售所选'),()=>review(chosen.map(r=>[r,r.chosen])),'primary').disabled=!chosen.length;
+ }
+ async function inventory(){
+  const groups=new Map();
+  for(const [app,game] of Object.entries(window.g_rgAppContextData||{})){
+   if(!/^\d+$/.test(app))continue;
+   for(const [ctx,context] of Object.entries(game.rgContexts||{})){
+    if(!/^[1-9]\d*$/.test(ctx)||Number(context.asset_count)===0)continue;
+    let from='',seen=0;
+    for(let page=0;page<20;page++){
+     if(!mine())throw Error();
+     const read=()=>fetch('/inventory/'+viewer+'/'+app+'/'+ctx+'?l=english&count=2000'+from,{signal:AbortSignal.timeout(15000),redirect:'error'});
+     let res=await read();
+     // The Steam inventory tab can already be reading this exact page.
+     if(res.status===500&&mine()){await wait(1400);res=await read()}
+     if(res.status===429)throw Error();
+     if(!res.ok){partial=true;break}
+     const data=await res.json();
+     if(!data.success){partial=true;break}
+     const types=new Map((data.descriptions||[]).map(d=>[d.classid+'_'+d.instanceid,d]));
+     for(const a of data.assets||[]){
+      seen++;
+      const d=types.get(a.classid+'_'+a.instanceid);
+      if(!d){partial=true;continue}
+      if(!Number(d.marketable)||!d.market_hash_name)continue;
+      const hash=d.market_hash_name,key=app+'/'+ctx+'/'+hash;
+      const tag=v=>d.tags?.some(x=>x.internal_name===v);
+      if(!groups.has(key))groups.set(key,{app,ctx,hash,name:d.name||hash,type:d.type,game:game.name||app,card:app==='753'&&tag('item_class_2'),foil:tag('cardborder_1'),multi:Number(d.commodity)===1,icon:/^[\w-]+$/.test(d.icon_url||'')?d.icon_url:'',n:0,chosen:0,locked:true,depth:0});
+      const qty=Number(a.amount);
+      if(Number.isSafeInteger(qty)&&qty>0)groups.get(key).n+=qty;
+     }
+     if(!data.more_items){if(seen<data.total_inventory_count)partial=true;break}
+     const next='&start_assetid='+data.last_assetid;
+     if(!/^\d+$/.test(data.last_assetid)||next===from||page===19){partial=true;break}
+     from=next;
+    }
+   }
+  }
+  return [...groups.values()].filter(r=>r.n);
+ }
+ function proceeds(p){
+  if(!Number.isSafeInteger(p)||p<1)return 0;
+  if(wallet&&typeof window.GetItemPriceFromTotal==='function')return Math.max(0,GetItemPriceFromTotal(p,wallet));
+  const step='RUB JPY IDR VND KRW UAH INR CLP COP TWD KZT CRC UYU'.split(' ').includes(code)?100:1;
+  let lo=0,hi=Math.floor(p/step);
+  while(lo<hi){
+   const n=Math.ceil((lo+hi)/2);
+   if(n+Math.max(1,Math.floor(n*.05))+Math.max(1,Math.floor(n*.1))<=p/step)lo=n;else hi=n-1;
+  }
+  return lo*step;
+ }
+ async function load(){
+  if(busy||!mine())return;
+  started=busy=true;partial=false;clear();items=[];tab='';gapBox.hidden=true;
+  progress.textContent=tr('جارٍ قراءة المخزون…','Reading inventory…','Leyendo inventario…','读取库存中…');
+  render();
+  try{
+   const [,gap,bag]=await Promise.all([needRates(),ask('ProfileLook',{gapUser:viewer}).catch(()=>({})),inventory()]);
+   if(rates[look.target]>0&&rates[code]>0){unit=look.target;scale=rates[unit]/rates[code]}
+   short=gap.code===code&&Number.isSafeInteger(gap.amount)?gap.amount:0;
+   if(gap.total&&short){
+    const balance=priceIn(document.querySelector(WALLET)?.textContent||'');
+    short=balance?.code===code?Math.max(0,short-Math.round(balance.n*100)):0;
+   }
+   if(!bag.length&&partial)throw Error();
+   items=bag;render();
+   const threshold=code==='USD'?400:rates[code]>0?rates[code]*400:0;
+   let i=0,lastPaint=0;
+   await marketQuotes(items,code,currency,proceeds,(r,q)=>{
+    progress.textContent=tr('جارٍ قراءة المخزون…','Reading inventory…','Leyendo inventario…','读取库存中…')+' · '+(++i)+' / '+items.length;
+    if(q.ask>0){
+     r.ask=q.ask;r.net=q.net;r.locked=r.foil||r.ask>=threshold;
+     if(r.locked)r.reason=r.foil?tr('بطاقة لامعة محمية','Protected foil','Reflectante protegido','闪卡保护'):!threshold?tr('تعذر التحقق من القيمة','Value unverified','Valor sin verificar','价值未确认'):tr('محمي من ','Protected from ','Protegido desde ','保护起价 ')+fmt(threshold);
+    }
+    if(q.bid>0&&q.depth>0){r.fast=proceeds(q.bid);r.depth=q.depth}
+    if(Date.now()-lastPaint>400){render();lastPaint=Date.now()}
+   },()=>mine()&&root.isConnected&&!panel.hidden);
+   if(!mine()){root.remove();return}
+   if(panel.hidden){started=false;return}
+   if(short>0&&items.some(r=>r.card)){
+    gapBox.replaceChildren();gapBox.hidden=false;
+    const text=el('div',tr('ناقصك في السلة ','Cart shortfall · ','Falta en el carrito · ','购物车差额 · ')+fmt(short),gapBox);
+    el('small',tr('آخر سلة شفتها · نترك نسخة من كل بطاقة','Last cart viewed · Keep one of each card','Último carrito · Conserva una copia','上次购物车 · 每种保留一张'),text);
+    button(gapBox,tr('اختر المكررات','Find duplicate cards','Buscar duplicados','查找重复卡牌'),findGap);
+   }
+   progress.hidden=true;
+   if(partial||items.some(r=>!r.ask))notice.textContent=tr('بعض العناصر ما تسعّرت. الإجمالي جزئي.','Some items could not be priced. Totals are partial.','Faltan precios. Totales parciales.','部分物品无法估价，总计不完整。');
+   else if(!items.length)notice.textContent=tr('ما فيه عناصر قابلة للبيع.','No marketable items.','Sin artículos vendibles.','没有可出售物品。');
+  }catch{started=false;progress.textContent=tr('تعذرت القراءة. جرّب لاحقًا.','Inventory unavailable. Try again later.','Vuelve a intentarlo más tarde.','请稍后再试。')}
+  finally{busy=false;render()}
+ }
+}
+
+
+async function boot(){
+ if(typeof window.Millennium?.callServerMethod!=='function')return;
+ const saved='farq-look';
+ let needCards='';const viewer=String(window.g_steamID||'');
+ try{const r=await ask('ProfileLook',{});look=r.look;needCards=r.cards}catch{}
+ if(needCards&&needCards===viewer&&!location.pathname.startsWith('/market/multisell'))setTimeout(()=>cards(needCards).catch(()=>{}),/\/inventory\/?$/.test(location.pathname)?3000:0);
+ // A card that is put up for sale, crafted or broken down is no longer there
+ if(/^7656\d{13}$/.test(viewer))new PerformanceObserver(l=>{
+  if(l.getEntries().some(e=>/\/market\/(?:sellitem|multisell|removelisting)|\/ajax(?:craftbadge|grindintogoo|createbooster|unpackbooster)|\/tradeoffer\/\d+\/accept/.test(e.name)))
+   setTimeout(()=>ask('CardsStale',{id:viewer}).then(r=>{if(r.need)return cards(viewer)}).catch(()=>{}),1500);
+ }).observe({type:'resource'});
+ // After a Steam restart the store may not have been open yet. The last look is kept here.
+ if(look)try{localStorage.setItem(saved,JSON.stringify(look))}catch{}else try{look=JSON.parse(localStorage.getItem(saved))}catch{}
+ // Another account on this PC has its own country and currency
+ if(viewer&&look?.user!==viewer)return;
+ if(BAG&&look?.conv)inventoryPanel(viewer).catch(()=>{});
+ saleSheet().catch(()=>{});
+ if(!look||look.off&&!look.conv||!/^[a-z]{2}$/.test(look.cc)||!/^[A-Z]{3}$/.test(look.cur))return;
+ const p=window.g_rgProfileData,id=String(p?.steamid||'');
+ const worthHere=!look.off&&/^\/(id|profiles)\/[^/]+\/?$/.test(location.pathname)&&/^7656\d{13}$/.test(id)&&!!document.querySelector('.profile_leftcol');
+ if(!worthHere&&!(look.conv&&priced()))return;
+ cur=look.cur;
+ if(look.target&&look.target!==cur){
+  await needRates();
+  if(rates[cur]>0&&rates[look.target]>0){rate=rates[look.target]/rates[cur];cur=look.target}
+ }
+ market().catch(()=>{});
+ if(!worthHere)return;
+ await start(id,String(p.personaname||'').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,''),/^7656\d{13}$/.test(viewer)?viewer:'');
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>boot().catch(()=>{}),{once:true});else boot().catch(()=>{});
 })();

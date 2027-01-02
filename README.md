@@ -78,6 +78,22 @@ A game you already have on Steam or in your Steam Family never gets an Epic or G
 
 Sale pages get a **Deals you don't own** button above the Farq button. It opens a window with popular, well reviewed games on sale, without the ones in your library, your Steam Family, and on Epic, GOG or your other accounts if you turned those badges on. Pick 50%, 75% or 90% off and more, set a top price, and sort by rating, price or discount. Steam's own page stays as it is, and nothing loads until you use the button. You can turn it off under **Appearance**.
 
+**Your family wants.** The second tab of the same window lists the games your Steam Family has on public wishlists, with the best buy on top: the one most of you want, and the best rated of those. It only shows games Steam lets a family share, without the ones you already have. It needs **Games your family wants** to be on.
+
+**If someone leaves.** The third tab shows the games you would lose when a member leaves the family, which ones you played, and what buying those back costs today.
+
+**Prices outside the store.** The Community Market, the item details in an inventory, the wallet in the header, in-game item stores and your account history show your currency beside Steam's own price. The windows where you confirm a purchase or a sale, and the checkout, stay as Steam made them.
+
+**Short on cash?** When your wallet does not cover the cart, Farq shows about what your trading cards would bring on the Market, after Steam's fee. **Sell All Cards** takes you to Steam's own sell page with the cards filled in. On by default, switch under **Appearance**.
+
+**Inventory value.** A button on your own inventory page adds up what you can sell from every game: the market value, and what reaches you after fees. **Duplicates only** keeps one of each item for you. Foil cards and high-value items stay locked until you unlock them, and if your cart was short, **Find duplicate cards** picks enough cards to cover it.
+
+**Pick your price.** When you sell cards from Farq, a price sheet opens on Steam's sell page. Choose **Quick sell** for the highest buy order, **Market price** for the lowest listing, or type your own, and see the total after fees. Farq only fills in Steam's form. It never lists anything, and you confirm every sale yourself on Steam.
+
+**Account value.** On your Steam profile, or a friend's with public game details, Farq shows what the games cost in the store today in your currency: full price, with today's discounts, and the part never opened. **Compare with mine** puts both accounts side by side, **Share as picture** makes an image with the totals, over the art of any game you pick or next to six covers. On by default, switch under **Appearance**.
+
+**Family helpers.** On by default, one switch under **Appearance**. On a DLC page Farq tells you whose account should buy it, or that a family copy already has it. On a bundle page it shows when another member would pay less for it. In your library, a game someone else is playing gets a **Tell me when it's free** button.
+
 ### Free demo tag
 
 Search rows get a **Free demo** tag when a game has one.
@@ -187,7 +203,7 @@ The plugin does not run on login, account details, purchase history and checkout
 **In the Steam client:**
 
 1. Install [Millennium](https://steambrew.app/).
-2. Download **Farq-Setup-1.6.0.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
+2. Download **Farq-Setup-1.7.0.exe** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and open it. It closes Steam, installs and enables the plugin, then opens Steam again.
 3. Open the Store, pick your display currency and press **Save and start**.
 
 The Windows installer is not Authenticode-signed, so Windows may show an unknown publisher warning. If you prefer manual installation, use the ZIP below.
@@ -199,7 +215,7 @@ To remove the plugin later, use Windows **Installed apps**.
 
 1. Install [Millennium](https://steambrew.app/).
 2. Close Steam completely (right-click the tray icon, then **Exit**).
-3. Download **Farq-1.6.0.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
+3. Download **Farq-1.7.0.zip** from the [latest release](https://github.com/Ramix31/farq/releases/latest) and extract it.
 4. Copy the `steam-currency-converter` folder into `Steam/millennium/plugins`, so that you get `plugins/steam-currency-converter/plugin.json`.
 5. Start Steam and enable **Farq** in Millennium's plugin settings.
 6. Open the Store, pick your display currency and press **Save and start**.
@@ -251,6 +267,14 @@ The plugin is free and always will be. If it saved you some maths (or some money
 - المجاني الحين: إذا كانت اللعبة توزع مجانا على Epic أو GOG تعرف قبل ما تدفع، مع موعد نهاية العرض. مقفلة لين تفعّلها.
 - قارن سعر اللعبة في 5 مناطق كحد أقصى من أصل 39، وشوف إذا كان متجرك هو الأرخص.
 - عروض ما تملكها: زر في صفحات التخفيضات يفتح نافذة بأشهر الألعاب المخفّضة وتقييمها زين، بدون اللي عندك. تحدد الخصم وأعلى سعر، وترتبها بالتقييم أو السعر أو الخصم.
+- اللي تبيه عائلتك: تبويب ثاني في نفس النافذة يجمع ألعاب أمنيات عائلتك العامة، وفوقها أفضل شراء لكم كلكم. يحتاج تفعيل "ألعاب تبيها عائلتك".
+- لو طلع أحد: تبويب ثالث يوريك وش يروح عليك من ألعاب إذا طلع عضو من العائلة، وكم يكلف شراء اللي لعبتها اليوم.
+- أسعار سوق Steam والمخزن ورصيد المحفظة وسجل الحساب تطلع بعملتك جنب سعر Steam. نوافذ البيع والشراء والدفع ما نلمسها.
+- ناقصك فلوس؟ إذا محفظتك ما تكفي العربة، تشوف تقريبًا كم تجيب لك بطاقاتك بعد رسوم Steam، وزر "بيعها كلها" يوديك لصفحة البيع في Steam جاهزة.
+- قيمة مخزونك: زر في صفحة مخزونك يجمع لك كم يسوى اللي تقدر تبيعه من كل الألعاب، وكم يوصلك بعد الرسوم. "المكررات فقط" يخلي لك نسخة من كل شي، والبطاقات اللامعة والغالية مقفلة لين تفتحها.
+- سعرك على كيفك: تبيع بطاقاتك بسرعة، أو بسعر السوق، أو بالسعر اللي تكتبه. Farq يعبّي نموذج Steam بس، والبيع والتأكيد منك أنت.
+- قيمة الحساب: في بروفايلك أو بروفايل صديق تفاصيل ألعابه عامة، كم تسوى الألعاب اليوم بعملتك، وكم منها ما انفتح أبدًا. تقدر تقارنه بحسابك وتشاركه كصورة. شغالة من البداية وتقفلها من تخصيص العرض.
+- مساعد العائلة: يقول لك من أي حساب تشتري الإضافة، وإذا الحزمة أرخص على حساب واحد من عائلتك، وينبهك إذا فضت نسخة يلعبها غيرك. شغال من البداية وتقفله من تخصيص العرض.
 - علامة "نسخة تجريبية" في البحث.
 - لون كل علامة على ذوقك من تخصيص العرض.
 - ألعاب تبيها عائلتك: تعرف كم واحد من عائلتك حاط اللعبة في أمنياته، إذا كانت قائمته عامة. مقفلة لين تفعّلها.

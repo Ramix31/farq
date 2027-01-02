@@ -155,7 +155,7 @@ local function authenticated(body)
  return json.decode(envelope.payload)
 end
 
-local BUILD=45
+local BUILD=46
 local files={".millennium/Dist/index.js",".millennium/Dist/webkit.js","backend/main.lua","plugin.json"}
 local root=M.steam_path().."/millennium/plugins/steam-currency-converter/"
 -- On Linux, Millennium keeps plugins outside the Steam folder. This file knows where it was loaded from.
@@ -1029,11 +1029,33 @@ function FamilyWants(payload)
     if asked then return '{"ready":false,"wait":true}' end
     asked=true
     local fine,set=pcall(wishlist,p.id)
-    lists[p.id]={set=fine and set or {},next=os.time()+(fine and 3600 or 600)}
+    lists[p.id]={set=fine and set or {},failed=not fine,next=os.time()+(fine and 3600 or 600)}
     collectgarbage()
    end
   end
   local matches={}
+  if data.all==true then
+   -- The family window: every game they want, the most wanted first
+   local found,order,open,failed={},{},0,0
+   for _,p in ipairs(kin) do
+    if next(lists[p.id].set) then open=open+1 end
+    if lists[p.id].failed then failed=failed+1 end
+    for id in pairs(lists[p.id].set) do
+     if not isMine(id) then
+      if not found[id] then found[id]={n=0,names={}};order[#order+1]=id end
+      local f=found[id];f.n=f.n+1
+      if p.name~="" then f.names[#f.names+1]=p.name end
+     end
+    end
+   end
+   table.sort(order,function(a,b)
+    if found[a].n~=found[b].n then return found[a].n>found[b].n end
+    return tonumber(a)>tonumber(b)
+   end)
+   -- shortcut: 900 games, prices are asked 150 at a time. Raise it if a family wants more
+   for i=1,math.min(#order,900) do matches[order[i]]=found[order[i]] end
+   return json.encode({ready=true,matches=matches,people=#kin,open=open,failed=failed})
+  end
   for i,id in ipairs(type(data.ids)=="table" and data.ids or {}) do
    if i>500 then break end
    if type(id)=="string" and not isMine(id) then
@@ -1053,5 +1075,339 @@ function FamilyWants(payload)
 end
 end
 
-return {FamilyWants=FamilyWants,EpicMatches=EpicMatches,GogMatches=GogMatches,EpicFree=EpicFree,GogFree=GogFree,GetOwners=GetOwners,GetAvatar=GetAvatar,FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,BetaOn=BetaOn,BetaOff=BetaOff,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,RestartSteam=RestartSteam,on_load=function() log:info("Farq 1.6.0 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
+-- Which family member has a copy of which game (lenders.js). In memory only, never written or sent anywhere.
+do
+local copies,toolsOff,parents=nil,nil,{}
+local function text(id) return string.format("%.0f",id) end
+local function whole(n) return type(n)=="number" and n>0 and n<4294967296 and n%1==0 end
+
+function FamilyTools(payload)
+ local data=arg(payload)
+ if type(data.off)=="boolean" then
+  toolsOff=data.off
+  if toolsOff then copies,parents=nil,{};collectgarbage() end
+ end
+ return json.encode({off=toolsOff,have=copies~=nil and copies.account==data.account})
+end
+
+function CopiesSnapshot(payload)
+ local data=arg(payload)
+ assert(type(data.account)=="string" and type(data.people)=="table" and type(data.games)=="table")
+ if toolsOff then return '{"ok":false}' end
+ local people,games,base={},{},{}
+ for i,id in ipairs(data.people) do assert(whole(id) and i<=10);people[i]=text(id) end
+ assert(people[1]==data.account)
+ for _,g in ipairs(data.games) do
+  if type(g)=="table" and whole(g[1]) and type(g[2])=="table" then
+   local owners,dlc={},{}
+   for i,at in ipairs(g[2]) do
+    local who=type(at)=="number" and people[at+1]
+    if who then
+     owners[#owners+1]=who
+     local own=type(g[3])=="table" and g[3][i]
+     if type(own)=="table" and #own>0 then
+      dlc[who]={}
+      for _,d in ipairs(own) do if whole(d) then dlc[who][#dlc[who]+1]=text(d);base[text(d)]=text(g[1]) end end
+     end
+    end
+   end
+   if #owners>0 then
+    -- unsure 1: its other owners are not known, 2: its DLC is not known
+    games[text(g[1])]={owners=owners,dlc=dlc,unsure=type(g[7])=="number" and g[7] or 0,use=type(g[4])=="number" and people[g[4]+1] or "",minutes=type(g[5])=="number" and g[5] or 0,
+     name=type(g[6])=="string" and #g[6]<=320 and g[6] or ""}
+   end
+  end
+ end
+ copies={account=data.account,name=type(data.name)=="string" and #data.name<=320 and data.name or "",games=games}
+ parents=base;data=nil;collectgarbage()
+ return '{"ok":true}'
+end
+
+function FamilyCopies(payload)
+ local ok,result=pcall(function()
+  local data=arg(payload)
+  if toolsOff then toolsOff=false end
+  if type(data.account)~="string" or data.account~=activeAccount or seen==0 or os.time()-seen>90 then return '{"ready":false}' end
+  -- Members as they are now: somebody who left is no owner any more
+  local people,here={{id=activeAccount,name=copies and copies.account==activeAccount and copies.name or ""}},{[activeAccount]=true}
+  for _,p in ipairs(kin) do local id=text(p.id);here[id]=true;people[#people+1]={id=id,name=p.name} end
+  if #kin==0 then return json.encode({ready=true,me=activeAccount,people=people}) end
+  if not copies or copies.account~=activeAccount then return '{"ready":false}' end
+  local function owners(g)
+   local list,set={},{}
+   for _,id in ipairs(g.owners) do if here[id] then list[#list+1]=id;set[id]=true end end
+   return list,set
+  end
+  if data.leave==nil then
+   local found={}
+   for i,id in ipairs(type(data.ids)=="table" and data.ids or {}) do
+    if i>500 then break end
+    local g=type(id)=="string" and copies.games[id]
+    if g and g.unsure==0 then
+     local list,set=owners(g)
+     if #list>0 then
+      local dlc={}
+      for who,d in pairs(g.dlc) do if set[who] then dlc[who]=d end end
+      found[id]={owners=list,dlc=dlc,use=set[g.use] and g.use or ""}
+     end
+    elseif not g and type(id)=="string" and parents[id] and copies.games[parents[id]] then
+     -- A DLC asked for without its game: the members whose copy has it
+     local list,from={},copies.games[parents[id]]
+     for _,who in ipairs(from.owners) do
+      if here[who] then for _,d in ipairs(from.dlc[who] or {}) do if d==id then list[#list+1]=who;break end end end
+     end
+     if #list>0 then found[id]={owners=list,dlc={},use=""} end
+    end
+   end
+   return json.encode({ready=true,me=activeAccount,people=people,games=found})
+  end
+  -- What the user can no longer play when somebody leaves. When the user leaves: every game that is not theirs
+  local lost,byId={},{}
+  for _,p in ipairs(people) do p.gone,p.played=0,0;byId[p.id]=p end
+  for id,g in pairs(copies.games) do
+   local list,set=owners(g)
+   if #list>0 and not set[activeAccount] then
+    local function gone(p)
+     p.gone=p.gone+1
+     if g.minutes>0 then p.played=p.played+1 end
+     if p.id==data.leave then lost[#lost+1]={id,g.name,g.minutes} end
+    end
+    gone(people[1])
+    if #list==1 and g.unsure~=1 then gone(byId[list[1]]) end
+   end
+  end
+  table.sort(lost,function(a,b)
+   if a[3]~=b[3] then return a[3]>b[3] end
+   return tonumber(a[1])>tonumber(b[1])
+  end)
+  -- shortcut: 900 games, the most played first. The counts are of all of them
+  for i=#lost,901,-1 do lost[i]=nil end
+  return json.encode({ready=true,me=activeAccount,people=people,lost=lost})
+ end)
+ return ok and result or '{"ready":false}'
+end
+end
+
+-- The store page tells which currency is picked, a profile page on steamcommunity.com asks for it. In memory only.
+do
+local look,needCards,cartGap
+local held,wanted={},0
+-- What each account had at the last whole read, until Steam closes: shown at once while a new read is under way
+local last={}
+-- Short-lived public market quotes only. No inventory, user or selection in this cache.
+local quotes={}
+-- Last observed net prices for the cart only. Never used to fill the sale form.
+local cartPrices,priceKeys,slot={},{},1
+-- Bound the session cache to the maximum inventory scan (10 pages of 2,000).
+local priceLimit=20000
+local function keepCard(key,now,net)
+ if not cartPrices[key] then
+  local evict=priceKeys[slot]
+  if evict then cartPrices[evict]=nil end
+  priceKeys[slot]=key
+  slot=slot%priceLimit+1
+ end
+ cartPrices[key]={at=now,net=net}
+end
+local function quoteBatch(data)
+ local now=os.time()
+ local currency=data.quoteCode
+ if type(currency)~="string" or not currency:match("^%u%u%u$") then return "{}" end
+ for k,v in pairs(quotes) do if now<v.at or now-v.at>=120 then quotes[k]=nil end end
+ local out={}
+ for i,k in ipairs(type(data.keys)=="table" and data.keys or {}) do
+  if i>100 then break end
+  if type(k)=="string" and #k<1500 then
+   local q=quotes[currency..":"..k]
+   if q then out[k]=q end
+  end
+ end
+ for i,v in ipairs(type(data.quotes)=="table" and data.quotes or {}) do
+  if i>100 then break end
+  if type(v)=="table" and type(v.key)=="string" and #v.key<1500 and type(v.ask)=="number" and v.ask>0 and type(v.net)=="number" and v.net>0 and v.net<=v.ask then
+   if v.card==true and v.key:match("^753/%d+%-") then keepCard(currency..":"..v.key,now,v.net) end
+   quotes[currency..":"..v.key]={at=now,ask=v.ask,net=v.net,bid=tonumber(v.bid),depth=tonumber(v.depth)}
+  end
+ end
+ return json.encode({quotes=out})
+end
+function ProfileLook(payload)
+ local data=arg(payload)
+ if data.quoteCode then return quoteBatch(data) end
+ if data.gapUser then
+  if type(data.gapUser)~="string" or not data.gapUser:match("^7656%d+$") or #data.gapUser~=17 then return "{}" end
+  if type(data.short)=="number" then
+   cartGap=data.short>0 and {user=data.gapUser,at=os.time(),amount=data.short,code=data.code,total=data.total==true or nil} or nil
+   return "{}"
+  end
+  if cartGap and cartGap.user==data.gapUser and os.time()>=cartGap.at and os.time()-cartGap.at<600 then
+   return json.encode({amount=cartGap.amount,code=cartGap.code,total=cartGap.total})
+  end
+  return "{}"
+ end
+ if type(data.look)=="table" then
+  local l=data.look
+  local function code(s,p) return type(s)=="string" and s:match(p) and s or "" end
+  look={user=code(l.user,"^7656%d+$"),off=l.off==true,target=code(l.target,"^%u%u%u$"),cur=code(l.cur,"^%u%u%u$"),cc=code(l.cc,"^%l%l$"),digits=code(l.digits,"^%w%w?%w?%w?$"),conv=l.conv==true,tint=code(l.tint,"^#%x%x%x%x%x%x$"),size=code(l.size,"^%d%d$")}
+ end
+ local st=needCards and held[needCards]
+ return json.encode({look=look,cards=not (st and st.left and os.time()>=st.at and os.time()<st.at+300) and needCards or nil,
+  -- A cart waits for them right now, so the client may open a page for it
+  now=needCards~=nil and os.time()>=wanted and os.time()<wanted+60 or nil})
+end
+-- What one trading card of a game costs in dollars, from Steam Card Exchange's public list of card sets. The whole list is asked for
+-- and the games are looked up here, so the site learns nothing about the account. In memory, for an hour. The prices in it are up to 7 hours old.
+-- After a failure it is asked for again in 5 s, then 10 s and so on: without it the cart shows nothing
+local cards,at,wait,pause=nil,0,0,5
+local function cardList(now)
+ if cards and now>=at and now<at+3600 then return end
+ if now<wait and now>=wait-600 then return end
+ wait=now+pause;pause=math.min(600,pause*2)
+ local r=http.get("https://www.steamcardexchange.net/api/request.php?GetBadgePrices_Guest",{timeout=10,verify_ssl=true,follow_redirects=false})
+ assert(type(r)=="table" and (r.status==200 or r.status_code==200) and type(r.body)=="string" and #r.body<=8388608,"no list")
+ local list,n={},0
+ -- [["620","Portal 2"],8,"$0.96",time,1]. Cut at every [[" first, so a game without a price never gets the next one's
+ local from=r.body:find('[["',1,true)
+ while from do
+  local to=r.body:find('[["',from+3,true)
+  local app,size,sum=r.body:sub(from,(to or 0)-1):match('^%[%["(%d+)",".*"%],(%d+),"%$([%d.,]+)"')
+  local s,p=tonumber(size),tonumber(((sum or ""):gsub(",","")))
+  if s and p and s>0 and p>0 and p/s<1000 then list[app]=p/s;n=n+1 end
+  from=to
+ end
+ assert(n>1000,"short list")
+ cards,at,pause=list,now,5
+end
+-- The cards an account can sell. Steam gives a public inventory without sign-in. Any other one is read by the next page of
+-- steamcommunity.com the user opens, which leaves it here. Kept by account, in memory only, and only for minutes: cards get sold.
+-- Decode only a complete quoted market name, never the inventory document.
+local function cardName(x,app)
+ local start=x:find('"market_hash_name":"',1,true)
+ if not start then return end
+ start=start+#'"market_hash_name":'
+ local i=start+1
+ while i<=#x and i-start<2048 do
+  local c=x:sub(i,i)
+  if c=='"' then
+   local ok,v=pcall(json.decode,'{"name":'..x:sub(start,i)..'}')
+   if ok and type(v)=="table" and type(v.name)=="string" and v.name:sub(1,#app+1)==app.."-" then return v.name end
+   return
+  end
+  i=i+(c=='\\' and 2 or 1)
+ end
+end
+local function readPage(id,st)
+ local r=http.get("https://steamcommunity.com/inventory/"..id.."/753/6?l=english&count=2000"..(st.from and "&start_assetid="..st.from or ""),{timeout=10,verify_ssl=true,follow_redirects=false})
+ assert(type(r)=="table","no answer")
+ local code=r.status or r.status_code
+ if code==401 or code==403 then st.closed=true;return end
+ local body=r.body
+ assert(code==200 and type(body)=="string" and #body<=16777216 and body:sub(-200):find('"success":1',1,true) and body:sub(-1)=="}","no list")
+ -- An answer without its items is a failure, not an empty inventory
+ local total=body:sub(-300):match('"total_inventory_count":(%d+)')
+ total=tonumber(total)
+ -- A later page may be empty: the one before it ended exactly at the last item
+ assert(total and (total==0 or st.from or body:find('"assets":[{',1,true)),"no items")
+ -- Something came or went between two pages: start over, or cards are missed or counted twice
+ if st.total and st.total~=total then
+  st.again=(st.again or 0)+1;assert(st.again<3,"keeps changing")
+  st.games,st.from,st.pages,st.total,st.short,st.rows={},nil,0,nil,nil,nil
+  return
+ end
+ st.total=total
+ -- Read as text: a broken middle would end the backend inside the JSON module
+ local mark,kind,known='{"appid":753,"classid":"',{},{}
+ local from=body:find(mark,1,true)
+ while from do
+  local to=body:find(mark,from+#mark,true)
+  local x=body:sub(from,(to or 0)-1)
+  local class,instance=x:match('^{"appid":753,"classid":"(%d+)","instanceid":"(%d+)"')
+  local app=x:match('"market_fee_app":(%d+)')
+  if class then known[class.."_"..instance]=true end
+  if class and app and x:find('"marketable":1',1,true) and x:find('"internal_name":"item_class_2"',1,true) and not x:find('"internal_name":"cardborder_1"',1,true) then
+   kind[class.."_"..instance]={app,x:match('"icon_url":"([%w_-]+)"') or "",cardName(x,app)}
+  end
+  from=to
+ end
+ for class,instance,amount in body:gmatch('"assetid":"%d+","classid":"(%d+)","instanceid":"(%d+)","amount":"(%d+)"') do
+  local k=kind[class.."_"..instance]
+  st.rows=(st.rows or 0)+1
+  if not known[class.."_"..instance] then st.short=true end
+  if k then
+   local g=st.games[k[1]] or {n=0,icon=k[2]};st.games[k[1]]=g;g.n=g.n+tonumber(amount)
+   if k[3] then g.names=g.names or {};g.names[k[3]]=(g.names[k[3]] or 0)+tonumber(amount) end
+  end
+ end
+ local more,last=body:sub(-300):find('"more_items":1',1,true),body:sub(-300):match('"last_assetid":"(%d+)"')
+ -- More is promised: without a new place to go on from, the rest is lost
+ assert(not more or last and last~=st.from,"no next page")
+ st.from=more and last or nil
+ st.pages=st.pages+1
+ st.done=not st.from or st.pages>=10
+ if st.done and (st.from or (st.rows or 0)<total) then st.short=true end
+end
+local function answer(st,old,code)
+ local exact=type(code)=="string" and not st.short
+ local sum,now,age,byGame=0,os.time(),0,{}
+ for _,g in pairs(st.games) do
+  local n=0
+  if exact then
+   for name,qty in pairs(g.names or {}) do
+    local q=cartPrices[code..":753/"..name]
+    if not q or now<q.at or type(qty)~="number" or qty<1 then exact=false;break end
+    age=math.max(age,now-q.at)
+    byGame[g]=(byGame[g] or 0)+q.net*qty
+    sum=sum+q.net*qty;n=n+qty
+   end
+   if n~=g.n then exact=false end
+  end
+ end
+ if next(st.games) and not exact then pcall(cardList,now) end
+ local out={}
+ for app,g in pairs(st.games) do out[#out+1]={app=app,n=g.n,icon=g.icon,names=g.names,marketNet=exact and byGame[g] or nil,cost=cards and cards[app] or 0} end
+ if #out==0 then return old and '{"games":[],"old":true}' or '{"games":[]}' end
+ return json.encode({games=out,short=st.short,old=old,marketAge=exact and age or nil,marketNet=exact and sum or nil,marketCode=exact and code or nil})
+end
+function CardsHeld(payload)
+ local data,now=arg(payload),os.time()
+ local id=data.id
+ if type(id)~="string" or not id:match("^7656%d+$") or #id~=17 then return "{}" end
+ -- The last number, or no number to show
+ local function rest() return last[id] and answer(last[id],true,data.code) or '{"closed":true}' end
+ local st=held[id]
+ if not st or now<st.at or now>=st.at+(st.left and 900 or st.wait and 600 or 300) then st={at=now,pages=0,games={}};held[id]=st end
+ if not st.done and not st.closed then
+  if st.wait and now<st.wait and now>=st.wait-600 then needCards,wanted=id,now;return rest() end
+  if not pcall(readPage,id,st) then held[id]={at=now,pages=0,games={},wait=now+600};needCards,wanted=id,now;return rest() end
+  if not st.done and not st.closed then return json.encode({wait=true}) end
+ end
+ if st.closed then needCards,wanted=id,now end
+ if st.closed then return rest() end
+ last[id]=st
+ return answer(st,nil,data.code)
+end
+-- Something was put up for sale, crafted or turned into gems: what is kept here is old
+function CardsStale(payload)
+ local id=arg(payload).id
+ if type(id)~="string" then return "{}" end
+ last[id]=nil
+ if held[id] and not held[id].wait then held[id]=nil end
+ return json.encode({need=id==needCards})
+end
+function CardsLeave(payload)
+ local data=arg(payload)
+ if type(data.id)~="string" or data.id~=needCards or type(data.games)~="table" then return "{}" end
+ local st={at=os.time(),pages=1,done=true,left=true,short=data.short==true or nil,games={}}
+ for i,g in ipairs(data.games) do
+  if i>20000 then break end
+  if type(g)=="table" and type(g.app)=="number" and type(g.n)=="number" and g.n>0 and g.n<1e7 then
+   st.games[string.format("%.0f",g.app)]={n=g.n,names=type(g.names)=="table" and g.names or nil,icon=type(g.icon)=="string" and #g.icon<1000 and g.icon:match("^[%w_-]+$") or ""}
+  end
+ end
+ held[data.id],last[data.id]=st,st
+ return '{"ok":true}'
+end
+end
+
+return {ProfileLook=ProfileLook,CardsHeld=CardsHeld,CardsLeave=CardsLeave,CardsStale=CardsStale,FamilyTools=FamilyTools,CopiesSnapshot=CopiesSnapshot,FamilyCopies=FamilyCopies,FamilyWants=FamilyWants,EpicMatches=EpicMatches,GogMatches=GogMatches,EpicFree=EpicFree,GogFree=GogFree,GetOwners=GetOwners,GetAvatar=GetAvatar,FamilyMatches=FamilyMatches,FamilySnapshot=FamilySnapshot,AutoInstall=AutoInstall,BetaOn=BetaOn,BetaOff=BetaOff,GetUpdateMode=GetUpdateMode,AutomaticUpdates=AutomaticUpdates,ManualUpdates=ManualUpdates,NotifyUpdates=NotifyUpdates,PollUpdates=PollUpdates,CheckUpdates=CheckUpdates,InstallUpdate=InstallUpdate,RestartSteam=RestartSteam,on_load=function() log:info("Farq 1.7.0 ready, CNG="..tostring(supported)..", state="..state);M.ready() end,
 on_unload=function()end,on_frontend_loaded=function()end,GetRates=GetRates}
